@@ -68,8 +68,8 @@ function serveStatic(res, urlPath) {
 }
 
 // ---------- admin auth (in-memory bearer tokens, 12h) ----------
-const ADMIN_USER = process.env.ADMIN_USER || 'user';
-const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'adiat11';
+const ADMIN_USER = process.env.ADMIN_USER || 'adiat';
+const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || '11';
 const adminTokens = new Map(); // token -> expiresAt
 const ADMIN_TTL = 12 * 3600 * 1000;
 
