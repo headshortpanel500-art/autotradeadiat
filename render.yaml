@@ -19,3 +19,5 @@ services:
         value: "11"
       - key: GEMINI_API_KEY
         sync: false
+      - key: SITE_PROXY
+        sync: false

@@ -6,6 +6,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { Engine } = require('./lib/engine');
 const { siteClient } = require('./lib/hgnice');
+const { proxyActive } = require('./lib/net');
 const db = require('./lib/db');
 
 const PORT = Number(process.env.PORT) || 4210;
@@ -229,6 +230,7 @@ async function route(req, res) {
     return sendJson(res, 200, {
       ok: true, name: APP_NAME, uptime: Math.round(process.uptime()),
       db: db.dbInfo(),
+      proxy: proxyActive(),
       engines: { total: list.length, loggedIn, running },
       engine: { status: running ? 'running' : (list[0] ? list[0].state.status : 'idle'), strategy: list[0] ? list[0].state.settings.strategy : 'smart' }
     });
