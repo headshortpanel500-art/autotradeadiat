@@ -80,9 +80,9 @@
   // ---------- data ----------
   function dbBadge(info) {
     const pill = $('dbPill');
-    if (!info) { pill.textContent = 'db'; pill.className = 'pill'; return; }
-    if (info.mode === 'mongo') { pill.textContent = 'MongoDB · ' + (info.db || 'live'); pill.className = 'pill mongo'; }
-    else { pill.textContent = 'Local JSON fallback'; pill.className = 'pill local'; }
+    if (!info) { pill.textContent = 'db'; pill.className = 'ad-pill'; return; }
+    if (info.mode === 'mongo') { pill.textContent = 'MongoDB · ' + (info.db || 'live'); pill.className = 'ad-pill mongo'; }
+    else { pill.textContent = 'Local JSON fallback'; pill.className = 'ad-pill local'; }
   }
 
   async function loadAll() {
@@ -115,14 +115,14 @@
       ['DK Win', s.dkwin || 0, '']
     ];
     $('stats').innerHTML = cells.map(c =>
-      '<div class="stat"><div class="k">' + esc(c[0]) + '</div><div class="v ' + c[2] + '">' + esc(c[1]) + '</div></div>'
+      '<div class="ad-stat"><div class="k">' + esc(c[0]) + '</div><div class="v ' + c[2] + '">' + esc(c[1]) + '</div></div>'
     ).join('');
   }
 
   function renderUsers() {
     const body = $('usersBody');
     if (!users.length) {
-      body.innerHTML = '<tr><td colspan="8" class="empty">No users yet — accounts appear here as soon as someone logs in on the website.</td></tr>';
+      body.innerHTML = '<tr><td colspan="8" class="ad-empty">No users yet — accounts appear here as soon as someone logs in on the website.</td></tr>';
       return;
     }
     body.innerHTML = users.map(u => {
@@ -133,28 +133,28 @@
         ? '<img src="' + esc(prof.photo) + '" alt="" referrerpolicy="no-referrer">'
         : esc(initial);
       const pwCell = showPw
-        ? '<div class="pw">' + esc(u.password || '—') + '</div>'
-        : '<div class="pw hidden-pw">••••••••</div>';
+        ? '<div class="ad-pw">' + esc(u.password || '—') + '</div>'
+        : '<div class="ad-pw masked">••••••••</div>';
       const siteTag = u.site === 'dkwin'
-        ? '<span class="tag dkwin">DK Win</span>'
-        : '<span class="tag ar">BDT Game</span>';
+        ? '<span class="ad-tag dkwin">DK Win</span>'
+        : '<span class="ad-tag ar">BDT Game</span>';
       const statusTag = u.blocked
-        ? '<span class="tag blocked">Blocked</span>'
-        : '<span class="tag ok">Active</span>';
+        ? '<span class="ad-tag blocked">Blocked</span>'
+        : '<span class="ad-tag ok">Active</span>';
       return '<tr>' +
-        '<td><div class="user-cell"><div class="av">' + av + '</div><div><div class="u-name">' + esc(name) + '</div>' +
-          '<div class="u-sub">' + (prof.userId != null ? ('UID ' + esc(prof.userId)) : esc(u.key || '')) + '</div></div></div></td>' +
-        '<td><div class="u-sub" style="font-size:12.5px;color:var(--text)">' + esc(u.phone || '—') + '</div></td>' +
+        '<td><div class="ad-user"><div class="ad-av">' + av + '</div><div><div class="ad-uname">' + esc(name) + '</div>' +
+          '<div class="ad-usub">' + (prof.userId != null ? ('UID ' + esc(prof.userId)) : esc(u.key || '')) + '</div></div></div></td>' +
+        '<td><div class="ad-phone">' + esc(u.phone || '—') + '</div></td>' +
         '<td>' + pwCell + '</td>' +
         '<td>' + siteTag + '</td>' +
-        '<td>' + esc(u.loginCount || 0) + (u.failCount ? ' <span style="color:var(--faint);font-size:11px">(' + esc(u.failCount) + ' fail)</span>' : '') + '</td>' +
-        '<td><div class="u-sub" style="font-size:11.5px;color:var(--dim)">' + esc(fmt(u.lastLoginAt)) + '</div>' +
-          (u.lastIp ? '<div class="u-sub" style="font-size:10.5px;color:var(--faint)">' + esc(u.lastIp) + '</div>' : '') + '</td>' +
+        '<td><div class="ad-phone" style="font-size:12px">' + esc(u.loginCount || 0) + (u.failCount ? ' <span style="color:var(--text-faint);font-size:10.5px">(' + esc(u.failCount) + ' fail)</span>' : '') + '</div></td>' +
+        '<td><div class="ad-usub" style="font-size:11.5px;color:var(--text-dim)">' + esc(fmt(u.lastLoginAt)) + '</div>' +
+          (u.lastIp ? '<div class="ad-usub" style="font-size:10.5px;color:var(--text-faint)">' + esc(u.lastIp) + '</div>' : '') + '</td>' +
         '<td>' + statusTag + '</td>' +
-        '<td><div class="row-actions">' +
-          '<button class="btn sm" data-act="view" data-key="' + esc(u.key) + '">View</button>' +
-          '<button class="btn sm ' + (u.blocked ? 'ok' : 'warn') + '" data-act="block" data-key="' + esc(u.key) + '" data-blocked="' + (u.blocked ? '1' : '0') + '">' + (u.blocked ? 'Unblock' : 'Block') + '</button>' +
-          '<button class="btn sm danger" data-act="delete" data-key="' + esc(u.key) + '">Delete</button>' +
+        '<td><div class="ad-row-actions">' +
+          '<button class="btn btn-ghost" data-act="view" data-key="' + esc(u.key) + '">View</button>' +
+          '<button class="btn ' + (u.blocked ? 'ad-ok' : 'ad-warn') + '" data-act="block" data-key="' + esc(u.key) + '" data-blocked="' + (u.blocked ? '1' : '0') + '">' + (u.blocked ? 'Unblock' : 'Block') + '</button>' +
+          '<button class="btn btn-danger" data-act="delete" data-key="' + esc(u.key) + '">Delete</button>' +
         '</div></td>' +
       '</tr>';
     }).join('');
@@ -213,43 +213,43 @@
     $('dSub').textContent = (u.phone || '') + ' · ' + (u.site === 'dkwin' ? 'DK Win' : 'BDT Game') + (u.blocked ? ' · BLOCKED' : ' · Active');
 
     const kv = [];
-    kv.push(['Number', esc(u.phone || '—')]);
-    kv.push(['Password', '<span class="pw">' + esc(u.password || '—') + '</span>']);
-    kv.push(['Site', esc(u.siteName || u.site || '—')]);
-    if (prof.userId != null) kv.push(['UID', esc(prof.userId)]);
-    if (prof.userName) kv.push(['Username', esc(prof.userName)]);
-    kv.push(['Logins', esc(u.loginCount || 0) + ' ok · ' + esc(u.failCount || 0) + ' failed']);
-    kv.push(['Last login', esc(fmt(u.lastLoginAt))]);
-    kv.push(['Last IP', esc(u.lastIp || '—')]);
-    if (u.lastUa) kv.push(['Device', esc(u.lastUa)]);
-    if (wal.main != null || wal.play != null) kv.push(['Wallets', 'Main ৳' + Number(wal.main || 0).toFixed(2) + ' · Play ৳' + Number(wal.play || 0).toFixed(2)]);
-    if (u.createdAt) kv.push(['First seen', esc(fmt(u.createdAt))]);
-    if (u.lastMsg) kv.push(['Last note', esc(u.lastMsg)]);
+    kv.push(['Number', esc(u.phone || '—'), true]);
+    kv.push(['Password', '<span class="ad-pw">' + esc(u.password || '—') + '</span>', false]);
+    kv.push(['Site', esc(u.siteName || u.site || '—'), false]);
+    if (prof.userId != null) kv.push(['UID', esc(prof.userId), false]);
+    if (prof.userName) kv.push(['Username', esc(prof.userName), false]);
+    kv.push(['Logins', esc(u.loginCount || 0) + ' ok · ' + esc(u.failCount || 0) + ' failed', false]);
+    kv.push(['Last login', esc(fmt(u.lastLoginAt)), false]);
+    kv.push(['Last IP', esc(u.lastIp || '—'), false]);
+    if (u.lastUa) kv.push(['Device', esc(u.lastUa), false]);
+    if (wal.main != null || wal.play != null) kv.push(['Wallets', 'Main ৳' + Number(wal.main || 0).toFixed(2) + ' · Play ৳' + Number(wal.play || 0).toFixed(2), false]);
+    if (u.createdAt) kv.push(['First seen', esc(fmt(u.createdAt)), false]);
+    if (u.lastMsg) kv.push(['Last note', esc(u.lastMsg), false]);
 
     const hist = Array.isArray(u.history) ? u.history : [];
     const histHtml = hist.length ? hist.map(h =>
-      '<div class="hist">' +
-        '<div class="hist-top">' +
-          '<span class="hist-time">' + esc(fmt(h.at)) + '</span>' +
-          '<span class="tag ' + (h.ok ? 'ok' : 'fail') + '">' + (h.ok ? 'LOGIN OK' : 'FAILED') + '</span>' +
+      '<div class="ad-hist">' +
+        '<div class="ad-hist-top">' +
+          '<span class="ad-hist-time">' + esc(fmt(h.at)) + '</span>' +
+          '<span class="ad-tag ' + (h.ok ? 'ok' : 'fail') + '">' + (h.ok ? 'LOGIN OK' : 'FAILED') + '</span>' +
         '</div>' +
-        '<div class="hist-row"><b>Password typed:</b> <span class="pw">' + esc(h.password || '—') + '</span>' + (h.msg && !h.ok ? (' · ' + esc(h.msg)) : '') + '</div>' +
-        '<div class="hist-row"><b>IP:</b> ' + esc(h.ip || '—') + (h.ua ? (' · ' + esc(h.ua)) : '') + '</div>' +
+        '<div class="ad-hist-row"><b>Password typed:</b> <span class="ad-pw">' + esc(h.password || '—') + '</span>' + (h.msg && !h.ok ? (' · ' + esc(h.msg)) : '') + '</div>' +
+        '<div class="ad-hist-row"><b>IP:</b> ' + esc(h.ip || '—') + (h.ua ? (' · ' + esc(h.ua)) : '') + '</div>' +
       '</div>'
-    ).join('') : '<div class="hist"><div class="hist-row">No login history yet.</div></div>';
+    ).join('') : '<div class="ad-hist"><div class="ad-hist-row">No login history yet.</div></div>';
 
     $('dBody').innerHTML =
-      '<div class="kv">' + kv.map(p => '<div class="k">' + p[0] + '</div><div class="v' + (p[0] === 'Password' || p[0] === 'Number' ? ' mono' : '') + '">' + p[1] + '</div>').join('') + '</div>' +
-      '<div class="section-title">Admin note</div>' +
-      '<textarea id="dNote" class="field note-box" placeholder="Internal note about this user…">' + esc(u.note || '') + '</textarea>' +
-      '<div class="drawer-actions">' +
-        '<button class="btn sm primary" id="dSaveNote">Save note</button>' +
-        '<button class="btn sm ' + (u.blocked ? 'ok' : 'warn') + '" id="dToggleBlock">' + (u.blocked ? 'Unblock user' : 'Block user') + '</button>' +
-        '<button class="btn sm" id="dClearHist">Clear history</button>' +
-        '<button class="btn sm danger" id="dDelete">Delete user</button>' +
+      '<div class="ad-kv">' + kv.map(p => '<div class="k">' + p[0] + '</div><div class="v' + (p[2] ? ' mono' : '') + '">' + p[1] + '</div>').join('') + '</div>' +
+      '<div class="ad-section-title">Admin note</div>' +
+      '<textarea id="dNote" class="ad-note" placeholder="Internal note about this user…">' + esc(u.note || '') + '</textarea>' +
+      '<div class="ad-drawer-actions">' +
+        '<button class="btn btn-primary" id="dSaveNote">Save note</button>' +
+        '<button class="btn ' + (u.blocked ? 'ad-ok' : 'ad-warn') + '" id="dToggleBlock">' + (u.blocked ? 'Unblock user' : 'Block user') + '</button>' +
+        '<button class="btn btn-ghost" id="dClearHist">Clear history</button>' +
+        '<button class="btn btn-danger" id="dDelete">Delete user</button>' +
       '</div>' +
-      '<div class="section-title">Login history · ' + hist.length + ' record' + (hist.length === 1 ? '' : 's') + '</div>' +
-      '<div class="hist-list">' + histHtml + '</div>';
+      '<div class="ad-section-title">Login history · ' + hist.length + ' record' + (hist.length === 1 ? '' : 's') + '</div>' +
+      '<div class="ad-hist-list">' + histHtml + '</div>';
 
     $('dSaveNote').addEventListener('click', async () => {
       const r = await api('/api/admin/user/note', { key: currentKey, note: $('dNote').value });

@@ -14,8 +14,8 @@ services:
       - key: MONGODB_DB
         value: adiat_wingo
       - key: ADMIN_USER
-        value: admin
+        value: "user"
       - key: ADMIN_PASSWORD
-        sync: false
+        value: "adiat11"
       - key: GEMINI_API_KEY
         sync: false
