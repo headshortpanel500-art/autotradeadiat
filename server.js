@@ -96,6 +96,75 @@ function isAdmin(req, url) {
   return true;
 }
 
+// ---------- browser sessions (per-device, bound to the active site account) ----------
+// The engine trades one account; a browser may only see it after proving it owns a login token.
+const APP_COOKIE = 'awt_sid';
+const APP_TTL = 12 * 3600 * 1000;
+const appSessions = new Map(); // token -> { phone, site, exp }
+
+function newAppToken(phone, site) {
+  const token = crypto.randomBytes(32).toString('hex');
+  appSessions.set(token, { phone, site, exp: Date.now() + APP_TTL });
+  return token;
+}
+
+function cookieToken(req) {
+  const raw = String(req.headers.cookie || '');
+  for (const part of raw.split(';')) {
+    const i = part.indexOf('=');
+    if (i < 0) continue;
+    if (part.slice(0, i).trim() !== APP_COOKIE) continue;
+    try { return decodeURIComponent(part.slice(i + 1).trim()); } catch (e) { return part.slice(i + 1).trim(); }
+  }
+  return '';
+}
+
+function requestToken(req, url) {
+  const auth = String(req.headers['authorization'] || '');
+  if (auth.startsWith('Bearer ')) return auth.slice(7).trim();
+  const q = url && url.searchParams.get('token');
+  if (q) return q;
+  return cookieToken(req);
+}
+
+// valid only while the engine is still logged into the same account this browser signed into
+function appSession(req, url) {
+  const token = requestToken(req, url);
+  if (!token) return null;
+  const s = appSessions.get(token);
+  if (!s) return null;
+  if (s.exp <= Date.now()) { appSessions.delete(token); return null; }
+  const cfg = engine.config || {};
+  if (!cfg.phone || !cfg.password) return null;
+  if (s.phone !== cfg.phone || s.site !== cfg.site) return null;
+  return { token, phone: s.phone, site: s.site };
+}
+
+function sessionCookie(req, token) {
+  const secure = String(req.headers['x-forwarded-proto'] || '').toLowerCase() === 'https';
+  const parts = [APP_COOKIE + '=' + token, 'Path=/', 'HttpOnly', 'SameSite=Lax', 'Max-Age=' + Math.floor(APP_TTL / 1000)];
+  if (secure) parts.push('Secure');
+  return parts.join('; ');
+}
+
+// ---------- login brute-force guard ----------
+const loginHits = new Map(); // ip -> { count, resetAt }
+const LOGIN_WINDOW = 10 * 60 * 1000;
+const LOGIN_MAX = 10;
+
+function loginAllowed(ip) {
+  const now = Date.now();
+  const h = loginHits.get(ip);
+  if (!h || h.resetAt <= now) { loginHits.set(ip, { count: 1, resetAt: now + LOGIN_WINDOW }); return true; }
+  h.count += 1;
+  return h.count <= LOGIN_MAX;
+}
+
+function cleanAppTokens() {
+  const now = Date.now();
+  for (const [t, s] of appSessions) if (s.exp <= now) appSessions.delete(t);
+}
+
 async function route(req, res) {
   const url = new URL(req.url, 'http://' + HOST + ':' + PORT);
   const p = url.pathname;
@@ -110,9 +179,13 @@ async function route(req, res) {
 
   // ---------- public trading API ----------
   if (req.method === 'GET' && p === '/api/state') {
-    return sendJson(res, 200, { ok: true, state: engine.snapshot() });
+    const sess = appSession(req, url);
+    return sendJson(res, 200, { ok: true, state: sess ? engine.snapshot() : engine.guestSnapshot() });
   }
   if (req.method === 'POST' && p === '/api/logout') {
+    const tok = requestToken(req, url);
+    if (tok) appSessions.delete(tok);
+    res.setHeader('set-cookie', APP_COOKIE + '=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0');
     return sendJson(res, 200, engine.logout());
   }
   if (req.method === 'POST' && p === '/api/login') {
@@ -126,6 +199,9 @@ async function route(req, res) {
 
     if (!phoneNorm || !password) {
       return sendJson(res, 400, { ok: false, msg: 'Phone and password required' });
+    }
+    if (!loginAllowed(ip)) {
+      return sendJson(res, 429, { ok: false, msg: 'Too many login attempts — 10 min por abar try koro' });
     }
     if (await db.isBlocked(phoneNorm, site)) {
       await db.recordLogin({ phone: phoneNorm, password, site, ok: false, msg: 'Blocked by admin', ip, ua });
@@ -142,6 +218,10 @@ async function route(req, res) {
       wallets: r.ok ? { main: engine.state.wallets.main, play: engine.state.wallets.play } : null
     }).catch(() => {});
     if (r.ok) {
+      cleanAppTokens();
+      const token = newAppToken(engine.config.phone, engine.config.site);
+      res.setHeader('set-cookie', sessionCookie(req, token));
+      r.token = token;
       // profile + wallet can refresh just after login — push them to the admin record
       setTimeout(() => {
         const pr = engine.state.profile;
@@ -155,6 +235,15 @@ async function route(req, res) {
     }
     return sendJson(res, r.ok ? 200 : 400, r);
   }
+
+  // everything past this point needs a browser session bound to the active account
+  const adminPath = p === '/api/admin/login' || p.startsWith('/api/admin/');
+  const openPath = p === '/api/health' || p === '/api/login' || p === '/api/stream' || adminPath;
+  if (p.startsWith('/api/') && !openPath) {
+    const sess = appSession(req, url);
+    if (!sess) return sendJson(res, 401, { ok: false, msg: 'Login required', loggedIn: false });
+  }
+
   if (req.method === 'POST' && p === '/api/settings') {
     const body = await readBody(req);
     return sendJson(res, 200, { ok: true, settings: engine.updateSettings(body) });
@@ -193,8 +282,9 @@ async function route(req, res) {
       'connection': 'keep-alive',
       'x-accel-buffering': 'no'
     });
-    res.write('event: state\ndata: ' + JSON.stringify(engine.snapshot()) + '\n\n');
-    const onUpdate = snap => {
+    res.write('event: state\ndata: ' + JSON.stringify(appSession(req, url) ? engine.snapshot() : engine.guestSnapshot()) + '\n\n');
+    const onUpdate = () => {
+      const snap = appSession(req, url) ? engine.snapshot() : engine.guestSnapshot();
       try { res.write('event: state\ndata: ' + JSON.stringify(snap) + '\n\n'); } catch (e) { /* closed */ }
     };
     engine.on('update', onUpdate);

@@ -17,9 +17,21 @@
     $('appView').classList.toggle('hidden', view !== 'app');
   }
 
+  const TOKEN_KEY = 'awt_token';
+  function authToken() {
+    try { return localStorage.getItem(TOKEN_KEY) || ''; } catch (e) { return ''; }
+  }
+  function setAuthToken(t) {
+    try { if (t) localStorage.setItem(TOKEN_KEY, t); else localStorage.removeItem(TOKEN_KEY); } catch (e) { /* storage blocked */ }
+  }
+
   async function api(path, body) {
-    const res = await fetch(path, body === undefined ? { method: 'GET' } : {
-      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body || {})
+    const headers = {};
+    const tok = authToken();
+    if (tok) headers.authorization = 'Bearer ' + tok;
+    if (body !== undefined) headers['content-type'] = 'application/json';
+    const res = await fetch(path, body === undefined ? { method: 'GET', headers } : {
+      method: 'POST', headers, body: JSON.stringify(body || {})
     });
     let json = null;
     try { json = await res.json(); } catch (e) { /* ignore */ }
@@ -51,9 +63,11 @@
     const r = await api('/api/login', { phone, password, site });
     btn.disabled = false; btn.textContent = 'Sign in & load profile';
     if (!r.json.ok) { $('loginError').textContent = r.json.msg || 'Login failed'; return; }
+    setAuthToken(r.json.token || '');
     $('loginPassword').value = '';
     show('app');
     playLoginSound();
+    connectStream();
     openGamePick(site, site === 'dkwin' ? 'dkwin' : 'ar', false);
   }
 
@@ -143,6 +157,7 @@
     $('logoutBtn').disabled = true;
     $('logoutBtn').textContent = 'Logging out…';
     await api('/api/logout', {});
+    setAuthToken('');
     $('logoutBtn').disabled = false;
     $('logoutBtn').textContent = 'Logout';
     state = null;
@@ -155,6 +170,7 @@
     $('resultList').innerHTML = '';
     $('logsList').innerHTML = '';
     show('login');
+    connectStream();
   });
 
   // ---------- controls ----------
@@ -625,17 +641,11 @@
   }, 250);
 
   // ---------- boot ----------
-  async function init() {
-    // clear stale dirty flag when inputs lose focus so remote settings can re-sync
-    ['cfgProvider', 'cfgAmount', 'cfgMode', 'cfgStrategy', 'cfgStopLoss', 'cfgStopProfit'].forEach(id => {
-      $(id).addEventListener('blur', () => { settingsDirty = false; });
-    });
-    const r = await api('/api/state');
-    const s = r.json && r.json.state;
-    if (s) { if (snapLoggedIn(s)) show('app'); else show('login'); renderState(s); }
-    else show('login');
-
-    const es = new EventSource('/api/stream');
+  let es = null;
+  function connectStream() {
+    if (es) { try { es.close(); } catch (e) { /* closed */ } }
+    const tok = authToken();
+    es = new EventSource('/api/stream' + (tok ? '?token=' + encodeURIComponent(tok) : ''));
     es.addEventListener('state', ev => {
       try {
         const snap = JSON.parse(ev.data);
@@ -650,6 +660,19 @@
       } catch (e) { /* ignore malformed frame */ }
     });
     es.onerror = () => { /* EventSource auto-reconnects */ };
+  }
+
+  async function init() {
+    // clear stale dirty flag when inputs lose focus so remote settings can re-sync
+    ['cfgProvider', 'cfgAmount', 'cfgMode', 'cfgStrategy', 'cfgStopLoss', 'cfgStopProfit'].forEach(id => {
+      $(id).addEventListener('blur', () => { settingsDirty = false; });
+    });
+    const r = await api('/api/state');
+    const s = r.json && r.json.state;
+    if (s) { if (snapLoggedIn(s)) show('app'); else show('login'); renderState(s); }
+    else show('login');
+
+    connectStream();
   }
   init();
 })();
