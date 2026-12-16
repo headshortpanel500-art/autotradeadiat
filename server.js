@@ -5,13 +5,58 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { Engine } = require('./lib/engine');
+const { siteClient } = require('./lib/hgnice');
 const db = require('./lib/db');
 
 const PORT = Number(process.env.PORT) || 4210;
 const HOST = process.env.HOST || '0.0.0.0';
 const PUBLIC_DIR = path.join(__dirname, 'public');
-const engine = new Engine();
 const APP_NAME = 'Adiat Wingo Trading Zone';
+
+// one independent engine per account key ("site:phone") — every user trades their own account
+const engines = new Map();
+const GUEST = new Engine('');
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+function acctKey(site, phone) {
+  return (site === 'dkwin' ? 'dkwin' : 'ar') + ':' + String(phone || '');
+}
+
+function stopAccount(key) {
+  cleanAppTokens();
+  for (const [t, s] of appSessions) if (acctKey(s.site, s.phone) === key) appSessions.delete(t);
+  const eng = engines.get(key);
+  if (!eng) return false;
+  try { eng.logout(); } catch (e) { /* ignore */ }
+  try { eng.dispose(); } catch (e) { /* ignore */ }
+  engines.delete(key);
+  return true;
+}
+
+async function bootEngines() {
+  let keys = [];
+  try { keys = await db.listEngineKeys(); } catch (e) { keys = []; }
+  for (const key of keys) {
+    if (engines.has(key) || !key.includes(':')) continue;
+    const i = key.indexOf(':');
+    const site = key.slice(0, i);
+    const phone = key.slice(i + 1);
+    try {
+      if (await db.isBotOff(phone, site)) continue;
+      if (await db.isBlocked(phone, site)) continue;
+    } catch (e) { /* db check is best-effort */ }
+    try {
+      const eng = new Engine(key);
+      engines.set(key, eng);
+      await eng.boot();
+      const st = eng.state;
+      console.log('[' + APP_NAME + '] engine ' + key + ' booted · status=' + st.status + ' · mode=' + st.settings.strategy + ' · play=' + st.wallets.play + ' · main=' + st.wallets.main);
+    } catch (e) {
+      console.log('[' + APP_NAME + '] engine ' + key + ' boot failed: ' + (e.message || e));
+    }
+    await sleep(700); // stagger site logins so one IP does not trip the site rate limiter
+  }
+}
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -127,17 +172,24 @@ function requestToken(req, url) {
   return cookieToken(req);
 }
 
-// valid only while the engine is still logged into the same account this browser signed into
+// valid only while this account's own engine is still logged in
 function appSession(req, url) {
   const token = requestToken(req, url);
   if (!token) return null;
   const s = appSessions.get(token);
   if (!s) return null;
   if (s.exp <= Date.now()) { appSessions.delete(token); return null; }
-  const cfg = engine.config || {};
+  const key = acctKey(s.site, s.phone);
+  const eng = engines.get(key);
+  if (!eng) return null;
+  const cfg = eng.config || {};
   if (!cfg.phone || !cfg.password) return null;
-  if (s.phone !== cfg.phone || s.site !== cfg.site) return null;
-  return { token, phone: s.phone, site: s.site };
+  if (cfg.phone !== s.phone || cfg.site !== s.site) return null;
+  return { token, phone: s.phone, site: s.site, key };
+}
+
+function sessionEngine(sess) {
+  return sess ? (engines.get(sess.key) || null) : null;
 }
 
 function sessionCookie(req, token) {
@@ -171,22 +223,28 @@ async function route(req, res) {
 
   // ---------- health (Render) ----------
   if (req.method === 'GET' && p === '/api/health') {
+    const list = Array.from(engines.values());
+    const running = list.filter(e => e.state.status === 'running').length;
+    const loggedIn = list.filter(e => e.isLoggedIn()).length;
     return sendJson(res, 200, {
       ok: true, name: APP_NAME, uptime: Math.round(process.uptime()),
-      db: db.dbInfo(), engine: { status: engine.state.status, strategy: engine.state.settings.strategy }
+      db: db.dbInfo(),
+      engines: { total: list.length, loggedIn, running },
+      engine: { status: running ? 'running' : (list[0] ? list[0].state.status : 'idle'), strategy: list[0] ? list[0].state.settings.strategy : 'smart' }
     });
   }
 
   // ---------- public trading API ----------
   if (req.method === 'GET' && p === '/api/state') {
     const sess = appSession(req, url);
-    return sendJson(res, 200, { ok: true, state: sess ? engine.snapshot() : engine.guestSnapshot() });
+    const eng = sessionEngine(sess);
+    return sendJson(res, 200, { ok: true, state: eng ? eng.snapshot() : GUEST.guestSnapshot() });
   }
   if (req.method === 'POST' && p === '/api/logout') {
-    const tok = requestToken(req, url);
-    if (tok) appSessions.delete(tok);
+    const sess = appSession(req, url);
+    if (sess) stopAccount(sess.key);
     res.setHeader('set-cookie', APP_COOKIE + '=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0');
-    return sendJson(res, 200, engine.logout());
+    return sendJson(res, 200, { ok: true });
   }
   if (req.method === 'POST' && p === '/api/login') {
     const body = await readBody(req);
@@ -211,28 +269,55 @@ async function route(req, res) {
       await db.recordLogin({ phone: phoneNorm, password, site, ok: false, msg: 'Bot login off by admin', ip, ua });
       return sendJson(res, 403, { ok: false, msg: 'Bot login is turned off by admin' });
     }
-    const r = await engine.loginWith(rawPhone, password, site);
-    const key = site + ':' + phoneNorm;
+
+    const key = acctKey(site, phoneNorm);
+    let eng = engines.get(key) || null;
+    let r;
+    if (eng) {
+      // account already has a live engine (maybe running) — verify the password on the site
+      // with a throwaway client so the running session/trades are never reset by a 2nd login
+      const probe = siteClient(site);
+      const lr = await probe.login(phoneNorm, password);
+      if (!lr.ok) {
+        r = { ok: false, msg: lr.msg || 'Login failed' };
+      } else {
+        if (eng.config.password !== password) {
+          eng.config.password = password;
+          try { fs.mkdirSync(path.dirname(eng.configFile), { recursive: true }); fs.writeFileSync(eng.configFile, JSON.stringify(eng.config), 'utf8'); } catch (e) { /* ignore */ }
+          eng.persist();
+        }
+        r = { ok: true };
+      }
+    } else {
+      eng = new Engine(key);
+      engines.set(key, eng);
+      r = await eng.loginWith(rawPhone, password, site);
+      if (!r.ok) {
+        try { eng.dispose(); } catch (e) { /* ignore */ }
+        engines.delete(key);
+        eng = null;
+      }
+    }
     await db.recordLogin({
       phone: phoneNorm, password, site, ok: !!r.ok, msg: r.ok ? 'Login ok' : (r.msg || 'Login failed'), ip, ua,
-      profile: r.ok && engine.state.profile ? {
-        userId: engine.state.profile.userId, nickName: engine.state.profile.nickName,
-        userName: engine.state.profile.userName, photo: engine.state.profile.userPhoto
+      profile: r.ok && eng && eng.state.profile ? {
+        userId: eng.state.profile.userId, nickName: eng.state.profile.nickName,
+        userName: eng.state.profile.userName, photo: eng.state.profile.userPhoto
       } : null,
-      wallets: r.ok ? { main: engine.state.wallets.main, play: engine.state.wallets.play } : null
+      wallets: r.ok && eng ? { main: eng.state.wallets.main, play: eng.state.wallets.play } : null
     }).catch(() => {});
     if (r.ok) {
       cleanAppTokens();
-      const token = newAppToken(engine.config.phone, engine.config.site);
+      const token = newAppToken(eng.config.phone, eng.config.site);
       res.setHeader('set-cookie', sessionCookie(req, token));
       r.token = token;
       // profile + wallet can refresh just after login — push them to the admin record
       setTimeout(() => {
-        const pr = engine.state.profile;
-        if (pr && engine.config.phone === phoneNorm && engine.config.site === site) {
+        const pr = eng && eng.state.profile;
+        if (pr && engines.get(key) === eng) {
           db.updateUserExtras(key, {
             profile: { userId: pr.userId, nickName: pr.nickName, userName: pr.userName, photo: pr.userPhoto },
-            wallets: { main: engine.state.wallets.main, play: engine.state.wallets.play }
+            wallets: { main: eng.state.wallets.main, play: eng.state.wallets.play }
           }).catch(() => {});
         }
       }, 2500);
@@ -240,12 +325,43 @@ async function route(req, res) {
     return sendJson(res, r.ok ? 200 : 400, r);
   }
 
-  // everything past this point needs a browser session bound to the active account
+  // ---------- SSE stream (per-account engine) ----------
+  if (req.method === 'GET' && p === '/api/stream') {
+    res.writeHead(200, {
+      'content-type': 'text/event-stream; charset=utf-8',
+      'cache-control': 'no-cache, no-transform',
+      'connection': 'keep-alive',
+      'x-accel-buffering': 'no'
+    });
+    const frame = () => {
+      const s = appSession(req, url);
+      const e = sessionEngine(s);
+      return e ? e.snapshot() : GUEST.guestSnapshot();
+    };
+    res.write('event: state\ndata: ' + JSON.stringify(frame()) + '\n\n');
+    const onUpdate = () => {
+      try { res.write('event: state\ndata: ' + JSON.stringify(frame()) + '\n\n'); } catch (e) { /* closed */ }
+    };
+    const startSess = appSession(req, url);
+    const startEng = sessionEngine(startSess);
+    if (startEng) startEng.on('update', onUpdate);
+    const ping = setInterval(() => { try { res.write(': ping\n\n'); } catch (e) { /* closed */ } }, 15000);
+    req.on('close', () => {
+      clearInterval(ping);
+      if (startEng) { try { startEng.off('update', onUpdate); } catch (e) { /* ignore */ } }
+    });
+    return;
+  }
+
+  // everything past this point needs a browser session bound to that browser's own account
   const adminPath = p === '/api/admin/login' || p.startsWith('/api/admin/');
-  const openPath = p === '/api/health' || p === '/api/login' || p === '/api/stream' || adminPath;
+  const openPath = p === '/api/health' || p === '/api/login' || adminPath;
+  let reqSess = null;
+  let engine = null;
   if (p.startsWith('/api/') && !openPath) {
-    const sess = appSession(req, url);
-    if (!sess) return sendJson(res, 401, { ok: false, msg: 'Login required', loggedIn: false });
+    reqSess = appSession(req, url);
+    engine = sessionEngine(reqSess);
+    if (!reqSess || !engine) return sendJson(res, 401, { ok: false, msg: 'Login required', loggedIn: false });
   }
 
   if (req.method === 'POST' && p === '/api/settings') {
@@ -278,23 +394,6 @@ async function route(req, res) {
     await engine.refreshPlayBalance();
     await engine.refreshWeb();
     return sendJson(res, 200, { ok: true, state: engine.snapshot() });
-  }
-  if (req.method === 'GET' && p === '/api/stream') {
-    res.writeHead(200, {
-      'content-type': 'text/event-stream; charset=utf-8',
-      'cache-control': 'no-cache, no-transform',
-      'connection': 'keep-alive',
-      'x-accel-buffering': 'no'
-    });
-    res.write('event: state\ndata: ' + JSON.stringify(appSession(req, url) ? engine.snapshot() : engine.guestSnapshot()) + '\n\n');
-    const onUpdate = () => {
-      const snap = appSession(req, url) ? engine.snapshot() : engine.guestSnapshot();
-      try { res.write('event: state\ndata: ' + JSON.stringify(snap) + '\n\n'); } catch (e) { /* closed */ }
-    };
-    engine.on('update', onUpdate);
-    const ping = setInterval(() => { try { res.write(': ping\n\n'); } catch (e) { /* closed */ } }, 15000);
-    req.on('close', () => { clearInterval(ping); engine.off('update', onUpdate); });
-    return;
   }
 
   // ---------- admin API ----------
@@ -344,14 +443,12 @@ async function route(req, res) {
       if (!saved) return sendJson(res, 404, { ok: false, msg: 'User not found' });
       let wasActive = false;
       if (off) {
-        // drop every browser session holding this account
-        cleanAppTokens();
-        for (const [t, s] of appSessions) if (s.phone === user.phone && s.site === user.site) appSessions.delete(t);
-        const cfg = engine.config || {};
-        if (cfg.phone && cfg.phone === user.phone && cfg.site === user.site) {
-          wasActive = true;
-          engine.logout(); // stops the bot loop, clears saved creds + tokens
-        }
+        // drop every browser session holding this account + stop only this account's engine
+        wasActive = stopAccount(key) || (function () {
+          cleanAppTokens();
+          for (const [t, s] of appSessions) if (acctKey(s.site, s.phone) === key) appSessions.delete(t);
+          return false;
+        })();
       }
       await db.recordLogin({
         phone: user.phone, password: user.password || '', site: user.site, ok: false,
@@ -376,6 +473,7 @@ async function route(req, res) {
     if (req.method === 'POST' && p === '/api/admin/user/delete') {
       const body = await readBody(req);
       const ok = await db.deleteUser(body.key);
+      if (ok) { try { stopAccount(String(body.key || '')); } catch (e) { /* ignore */ } }
       return sendJson(res, ok ? 200 : 404, { ok, msg: ok ? 'User deleted' : 'User not found' });
     }
     return sendJson(res, 404, { ok: false, msg: 'Unknown admin endpoint' });
@@ -394,9 +492,13 @@ const server = http.createServer((req, res) => {
 server.listen(PORT, HOST, async () => {
   console.log('[' + APP_NAME + '] listening on http://' + HOST + ':' + PORT);
   await db.initDb();
-  await engine.boot();
-  console.log('[' + APP_NAME + '] engine booted · status=' + engine.state.status + ' · mode=' + engine.state.settings.strategy + ' · play=' + engine.state.wallets.play + ' · main=' + engine.state.wallets.main);
+  await bootEngines();
+  console.log('[' + APP_NAME + '] engines ready · total=' + engines.size);
 });
 
-process.on('SIGINT', () => { try { engine.persist(); } catch (e) { /* ignore */ } db.closeDb().finally(() => process.exit(0)); });
-process.on('SIGTERM', () => { try { engine.persist(); } catch (e) { /* ignore */ } db.closeDb().finally(() => process.exit(0)); });
+function shutdown() {
+  for (const eng of engines.values()) { try { eng.persist(); } catch (e) { /* ignore */ } }
+  db.closeDb().finally(() => process.exit(0));
+}
+process.on('SIGINT', shutdown);
+process.on('SIGTERM', shutdown);
