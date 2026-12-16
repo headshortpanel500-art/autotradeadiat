@@ -452,9 +452,11 @@
         const cls = col.includes('violet') ? 'n-violet' : (col.includes('red') ? 'n-red' : 'n-green');
         const num = x.number != null ? x.number : '?';
         const big = parseInt(num, 10) >= 5;
+        const colTag = col.includes('red') ? 'RED' : 'GREEN';
         return '<div class="res-item"><div class="res-issue">…' + shortIssue(x.issueNumber) + '</div>' +
           '<div class="res-ball ' + cls + '">' + num + '</div>' +
-          '<div class="res-tag ' + (big ? 'big' : 'small') + '">' + (big ? 'BIG' : 'SMALL') + '</div></div>';
+          '<div class="res-tags"><div class="res-tag ' + (big ? 'big' : 'small') + '">' + (big ? 'BIG' : 'SMALL') + '</div>' +
+          '<div class="res-tag ' + colTag.toLowerCase() + '">' + colTag + '</div></div></div>';
       }).join('');
     } else {
       rl.innerHTML = '<div class="empty" style="grid-column:1/-1">No draws loaded yet.</div>';
@@ -497,19 +499,23 @@
   }
 
   // ---------- live market desk ----------
-  let lmMode = '';
   let lmIssue = '';
   let lmPreview = null;
   let lmBusy = false;
 
-  function renderLiveButtons(mode) {
+  function renderLiveButtons() {
     const wrap = $('lmButtons');
-    if (!wrap || lmMode === mode) return;
-    lmMode = mode;
-    const sides = mode === 'color'
-      ? [['green', 'GREEN'], ['violet', 'VIOLET'], ['red', 'RED']]
-      : [['big', 'BIG'], ['small', 'SMALL']];
-    wrap.innerHTML = sides.map(p => '<button class="lm-btn lm-' + p[0] + '" data-side="' + p[0] + '" type="button">' + p[1] + '</button>').join('');
+    const colorWrap = $('lmColorButtons');
+    if (wrap && !wrap.dataset.ready) {
+      wrap.dataset.ready = '1';
+      wrap.innerHTML = [['big', 'BIG'], ['small', 'SMALL']]
+        .map(p => '<button class="lm-btn lm-' + p[0] + '" data-side="' + p[0] + '" type="button">' + p[1] + '</button>').join('');
+    }
+    if (colorWrap && !colorWrap.dataset.ready) {
+      colorWrap.dataset.ready = '1';
+      colorWrap.innerHTML = [['red', 'RED'], ['green', 'GREEN']]
+        .map(p => '<button class="lm-btn lm-' + p[0] + '" data-side="' + p[0] + '" type="button">' + p[1] + '</button>').join('');
+    }
   }
 
   function renderAiCard() {
@@ -561,7 +567,7 @@
     const tb = g.provider === 'tb902';
     const siteTxt = g.provider === 'dkwin' ? 'DK Win' : 'BDT Game';
     $('lmSub').textContent = tb ? 'WinGo 902 · Original' : ('WinGo 30s · ' + siteTxt);
-    renderLiveButtons(s.settings.mode);
+    renderLiveButtons();
     $('lmIssue').textContent = cur.issueNumber || '—';
     const remainMs = cur.endTime ? Math.max(0, cur.endTime - Date.now()) : 0;
     $('lmRemain').textContent = cur.endTime ? String(Math.max(0, Math.ceil(remainMs / 1000))).padStart(2, '0') : '--';
@@ -573,7 +579,7 @@
       ? 'last draw #' + String(last.issueNumber || '').slice(-4) + ' · ' + last.number + ' · ' + String(last.color || '—').split(',').join(' + ')
       : 'last draw —';
     const open = !!cur.issueNumber && cur.phase === 'BETTING' && remainMs > 5000;
-    Array.from($('lmButtons').querySelectorAll('button')).forEach(b => { b.disabled = !open; });
+    Array.from(document.querySelectorAll('#lmButtons button, #lmColorButtons button')).forEach(b => { b.disabled = !open; });
     renderLiveHistory(s);
     if (cur.issueNumber) fetchPreview(cur.issueNumber, false);
     else if (!lmPreview) renderAiCard();
@@ -615,7 +621,7 @@
     else { lmPreview = null; $('lmConf').textContent = '—'; $('lmConfFill').style.width = '0%'; $('lmSide').textContent = 'off'; $('lmSide').className = 'lm-ai-side'; $('lmReason').textContent = 'AI hint hidden'; }
   });
 
-  $('lmButtons').addEventListener('click', async e => {
+  document.querySelector('.lm-trade').addEventListener('click', async e => {
     const btn = e.target.closest('button[data-side]');
     if (!btn || btn.disabled) return;
     const side = btn.dataset.side;

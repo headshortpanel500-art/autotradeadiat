@@ -951,9 +951,12 @@ input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
   color: #fff;
   box-shadow: inset 0 2px 4px rgba(255, 255, 255, 0.45), 0 6px 14px rgba(0, 0, 0, 0.4);
 }
+.res-tags { display: flex; flex-direction: column; align-items: center; gap: 2px; }
 .res-tag { font-family: var(--font-mono); font-size: 9.5px; font-weight: 700; letter-spacing: 0.06em; }
 .res-tag.big { color: var(--amber-hi); }
 .res-tag.small { color: var(--silver-hi); }
+.res-tag.red { color: var(--rose-hi); }
+.res-tag.green { color: var(--emerald-hi); }
 
 /* ==================== TRADE FEED & ENGINE CONSOLE ==================== */
 .trades-list, .logs-list {
@@ -1080,7 +1083,8 @@ input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
 .lm-conf-bar span { display: block; height: 100%; width: 0%; border-radius: 999px; background: linear-gradient(90deg, rgba(16, 185, 129, 0.65), var(--emerald-hi)); transition: width 0.35s ease; }
 .lm-ai-reason { font-size: 11.5px; color: var(--text-dim); line-height: 1.45; }
 
-.lm-trade { display: flex; flex-direction: column; gap: 10px; }
+.lm-trade { display: flex; flex-direction: column; gap: 8px; }
+.lm-family-label { font-family: var(--font-mono); font-size: 9px; font-weight: 700; letter-spacing: 0.12em; color: var(--text-faint); margin-top: 2px; }
 .lm-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
 .lm-buttons .lm-btn {
   padding: 12px 10px; border-radius: var(--radius-sm); cursor: pointer;
