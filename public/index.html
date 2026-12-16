@@ -87,6 +87,7 @@
       </div>
     </div>
     <div class="topbar-right">
+      <button id="switchMarketBtn" class="btn btn-ghost btn-sm" type="button" title="Switch WinGo market (WinGo 30s / WinGo Original 902)">Market: WinGo 30s</button>
       <button id="soundToggleBtn" class="btn btn-ghost btn-sm" type="button" title="Toggle countdown sound">Sound: ON</button>
       <div class="status-pill" id="statusPill">
         <span class="dot"></span>
@@ -266,8 +267,7 @@
             <span class="field-label">WinGo Game</span>
             <select id="cfgProvider">
               <option value="tb902">WinGo · Original 902 (green card · 30s)</option>
-              <option value="ar">WinGo 30s · BDT Game (hgnice.bet)</option>
-              <option value="dkwin">WinGo 30s · DK Win (dkwin0.com)</option>
+              <option value="ar">WinGo 30s · logged-in site (BDT Game / DK Win)</option>
             </select>
           </label>
           <label class="field span2">
@@ -397,6 +397,9 @@
       <div class="gp-sub">Ekta select koro — desk sathe sathe oi market e connect hobe.</div>
       <div class="gp-opts" id="gpOpts"></div>
       <div class="hint" id="gpHint"></div>
+      <div class="gp-actions">
+        <button id="gpClose" class="btn btn-ghost btn-sm hidden" type="button">Close</button>
+      </div>
     </div>
   </div>
 </div>

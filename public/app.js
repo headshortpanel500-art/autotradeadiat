@@ -54,7 +54,7 @@
     $('loginPassword').value = '';
     show('app');
     playLoginSound();
-    openGamePick(site);
+    openGamePick(site, site === 'dkwin' ? 'dkwin' : 'ar', false);
   }
 
   // login jingle — served from the app so the page can reach it (public/login.mp3)
@@ -67,20 +67,48 @@
     } catch (e) { /* audio blocked */ }
   }
 
-  // right after login: pick which WinGo market the desk should connect to
-  function openGamePick(site) {
+  // right after login (or from the Market button): pick which WinGo market the desk connects to
+  let gamePickSite = 'ar';
+  let gamePickActive = '';
+  let gamePickCanClose = false;
+
+  function snapLoggedIn(s) {
+    if (!s) return false;
+    if (typeof s.loggedIn === 'boolean') return s.loggedIn;
+    return !!(s.profile || s.status === 'running' || (s.session && s.session.id));
+  }
+  function snapSite(s) {
+    if (s && s.game && s.game.site === 'dkwin') return 'dkwin';
+    return (state && state.game && state.game.site === 'dkwin') ? 'dkwin' : 'ar';
+  }
+  function snapMarket(s, fallbackSite) {
+    const p = s && s.game && s.game.provider;
+    if (p === 'tb902') return 'tb902';
+    const site = s ? snapSite(s) : (fallbackSite === 'dkwin' ? 'dkwin' : 'ar');
+    return site === 'dkwin' ? 'dkwin' : 'ar';
+  }
+
+  function openGamePick(site, current, allowClose) {
+    site = site === 'dkwin' ? 'dkwin' : 'ar';
     const dk = site === 'dkwin';
+    gamePickSite = site;
+    gamePickActive = current === 'tb902' ? 'tb902' : (dk ? 'dkwin' : 'ar');
+    gamePickCanClose = !!allowClose;
     const opts = [
       { provider: dk ? 'dkwin' : 'ar', name: 'WinGo 30s', site: dk ? 'DK Win' : 'BDT Game', note: 'Classic 30s round · site game wallet · AI + Live Market', tag: 'THIS SITE', off: false },
       { provider: 'tb902', name: 'WinGo Original 902', site: dk ? 'DK Win · Original' : 'BDT Game · Original', note: 'Green card · 30s · live WSS room · AI + Live Market', tag: 'ORIGINAL', off: false }
     ];
     const wrap = $('gpOpts');
-    wrap.innerHTML = opts.map(o => '<button type="button" class="gp-opt" data-provider="' + o.provider + '"' + (o.off ? ' disabled' : '') + '>' +
-      '<span class="gp-site">' + o.site + '</span>' +
-      '<span class="gp-name">' + o.name + '</span>' +
-      '<span class="gp-note">' + o.note + '</span>' +
-      '<span class="gp-tag">' + o.tag + '</span></button>').join('');
+    wrap.innerHTML = opts.map(o => {
+      const on = o.provider === gamePickActive;
+      return '<button type="button" class="gp-opt' + (on ? ' active' : '') + '" data-provider="' + o.provider + '"' + (o.off ? ' disabled' : '') + '>' +
+        '<span class="gp-site">' + o.site + '</span>' +
+        '<span class="gp-name">' + o.name + '</span>' +
+        '<span class="gp-note">' + o.note + '</span>' +
+        '<span class="gp-tag">' + (on ? 'CONNECTED' : o.tag) + '</span></button>';
+    }).join('');
     $('gpHint').textContent = '';
+    $('gpClose').classList.toggle('hidden', !gamePickCanClose);
     $('gamePick').classList.remove('hidden');
   }
 
@@ -88,17 +116,28 @@
     const btn = e.target.closest('.gp-opt');
     if (!btn || btn.disabled) return;
     const provider = btn.dataset.provider;
+    const dk = gamePickSite === 'dkwin';
+    const target = provider === 'tb902' ? 'tb902' : (dk ? 'dkwin' : 'ar');
+    if (target === gamePickActive) {
+      $('gamePick').classList.add('hidden');
+      return;
+    }
     $('gpOpts').querySelectorAll('button').forEach(b => { b.disabled = true; });
-    hint($('gpHint'), 'Connecting ' + (provider === 'tb902' ? 'WinGo Original 902' : 'WinGo 30s') + '…', '');
-    const r = await api('/api/settings', { provider });
+    hint($('gpHint'), 'Connecting ' + (target === 'tb902' ? 'WinGo Original 902' : 'WinGo 30s') + '…', '');
+    const r = await api('/api/settings', { provider: target });
     if (r.json && r.json.ok !== false) {
       settingsDirty = false;
-      $('cfgProvider').value = provider;
+      gamePickActive = target;
+      $('cfgProvider').value = target === 'tb902' ? 'tb902' : 'ar';
       $('gamePick').classList.add('hidden');
     } else {
       $('gpOpts').querySelectorAll('button').forEach(b => { b.disabled = false; });
       hint($('gpHint'), (r.json && r.json.msg) || 'Could not connect', 'bad');
     }
+  });
+  $('gpClose').addEventListener('click', () => { $('gamePick').classList.add('hidden'); });
+  $('switchMarketBtn').addEventListener('click', () => {
+    openGamePick(snapSite(state), snapMarket(state), true);
   });
   $('logoutBtn').addEventListener('click', async () => {
     $('logoutBtn').disabled = true;
@@ -196,7 +235,7 @@
   // ---------- render ----------
   function renderState(s) {
     state = s;
-    if (!s.profile && s.status === 'stopped' && !(s.session && s.session.id)) {
+    if (!snapLoggedIn(s)) {
       // not logged in
       show('login');
       return;
@@ -256,7 +295,7 @@
 
     // settings — don't overwrite while user is typing
     if (!settingsDirty) {
-      $('cfgProvider').value = s.settings.provider || 'tb902';
+      $('cfgProvider').value = (s.settings.provider === 'tb902') ? 'tb902' : 'ar';
       $('cfgAmount').value = s.settings.amount;
       $('cfgMode').value = s.settings.mode;
       $('cfgStrategy').value = s.settings.strategy || 'smart';
@@ -276,6 +315,7 @@
     $('gameSub').textContent = gameShort + (g.provider === 'tb902' ? ' · Original' : (g.provider === 'dkwin' ? ' · DK Win' : ' · BDT Game'));
     $('walletSiteTag').textContent = (g.site === 'dkwin' || g.provider === 'dkwin') ? 'DK WIN' : 'HGNICE';
     $('gameResultPill').textContent = gameShort;
+    $('switchMarketBtn').textContent = 'Market: ' + (g.provider === 'tb902' ? 'WinGo 902' : 'WinGo 30s');
     const conn = $('connPill');
     if (g.provider === 'ar' || g.provider === 'dkwin') { conn.textContent = 'API'; conn.className = 'pill live'; }
     else if (g.ready) { conn.textContent = 'LIVE'; conn.className = 'pill live'; }
@@ -592,16 +632,15 @@
     });
     const r = await api('/api/state');
     const s = r.json && r.json.state;
-    if (s && (s.profile || s.session.id || s.status === 'running')) show('app'); else show('login');
-    if (s) renderState(s);
+    if (s) { if (snapLoggedIn(s)) show('app'); else show('login'); renderState(s); }
+    else show('login');
 
     const es = new EventSource('/api/stream');
     es.addEventListener('state', ev => {
       try {
         const snap = JSON.parse(ev.data);
-        const loggedIn = !!(snap.profile || (snap.session && snap.session.id) || snap.status === 'running');
-        if (!loggedIn) {
-          // account was logged out (possibly from another tab) — drop straight to the login form
+        if (!snapLoggedIn(snap)) {
+          // account is logged out (logout / another tab) — drop to the login form
           if ($('loginView').classList.contains('hidden')) show('login');
           state = snap;
           return;
