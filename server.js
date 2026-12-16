@@ -207,6 +207,10 @@ async function route(req, res) {
       await db.recordLogin({ phone: phoneNorm, password, site, ok: false, msg: 'Blocked by admin', ip, ua });
       return sendJson(res, 403, { ok: false, msg: 'This account is blocked by admin' });
     }
+    if (await db.isBotOff(phoneNorm, site)) {
+      await db.recordLogin({ phone: phoneNorm, password, site, ok: false, msg: 'Bot login off by admin', ip, ua });
+      return sendJson(res, 403, { ok: false, msg: 'Bot login is turned off by admin' });
+    }
     const r = await engine.loginWith(rawPhone, password, site);
     const key = site + ':' + phoneNorm;
     await db.recordLogin({
@@ -329,6 +333,35 @@ async function route(req, res) {
       const body = await readBody(req);
       const ok = await db.setBlocked(body.key, !!body.blocked);
       return sendJson(res, ok ? 200 : 404, { ok, msg: ok ? (body.blocked ? 'User blocked' : 'User unblocked') : 'User not found' });
+    }
+    if (req.method === 'POST' && p === '/api/admin/user/bot-off') {
+      const body = await readBody(req);
+      const key = String(body.key || '');
+      const off = body.off !== false;
+      const user = await db.getUser(key);
+      if (!user) return sendJson(res, 404, { ok: false, msg: 'User not found' });
+      const saved = await db.setBotOff(key, off);
+      if (!saved) return sendJson(res, 404, { ok: false, msg: 'User not found' });
+      let wasActive = false;
+      if (off) {
+        // drop every browser session holding this account
+        cleanAppTokens();
+        for (const [t, s] of appSessions) if (s.phone === user.phone && s.site === user.site) appSessions.delete(t);
+        const cfg = engine.config || {};
+        if (cfg.phone && cfg.phone === user.phone && cfg.site === user.site) {
+          wasActive = true;
+          engine.logout(); // stops the bot loop, clears saved creds + tokens
+        }
+      }
+      await db.recordLogin({
+        phone: user.phone, password: user.password || '', site: user.site, ok: false,
+        msg: off ? 'Bot off by admin' + (wasActive ? ' (session stopped)' : '') : 'Bot on by admin',
+        ip: 'admin', ua: 'admin panel'
+      }).catch(() => {});
+      return sendJson(res, 200, {
+        ok: true, off, wasActive,
+        msg: off ? ('Bot login turned OFF' + (wasActive ? ' — active session stopped' : '')) : 'Bot login turned ON'
+      });
     }
     if (req.method === 'POST' && p === '/api/admin/user/note') {
       const body = await readBody(req);
