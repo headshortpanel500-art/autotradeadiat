@@ -452,7 +452,8 @@
         const cls = col.includes('violet') ? 'n-violet' : (col.includes('red') ? 'n-red' : 'n-green');
         const num = x.number != null ? x.number : '?';
         const big = parseInt(num, 10) >= 5;
-        const colTag = col.includes('red') ? 'RED' : 'GREEN';
+        const nNum = parseInt(num, 10);
+        const colTag = Number.isFinite(nNum) ? (nNum % 2 === 0 ? 'RED' : 'GREEN') : (col.includes('green') ? 'GREEN' : 'RED');
         return '<div class="res-item"><div class="res-issue">…' + shortIssue(x.issueNumber) + '</div>' +
           '<div class="res-ball ' + cls + '">' + num + '</div>' +
           '<div class="res-tags"><div class="res-tag ' + (big ? 'big' : 'small') + '">' + (big ? 'BIG' : 'SMALL') + '</div>' +
