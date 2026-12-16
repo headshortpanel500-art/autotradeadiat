@@ -1,0 +1,16 @@
+{
+  "name": "adiat-wingo-trading-zone",
+  "version": "1.0.0",
+  "description": "Adiat Wingo Trading Zone — WinGo auto-trader desk with AI, live market and admin panel",
+  "main": "server.js",
+  "private": true,
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "mongodb": "^6.10.0"
+  }
+}

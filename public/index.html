@@ -1,0 +1,564 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Adiat Wingo Trading Zone · WinGo Quant Terminal</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div class="ambient-canvas" aria-hidden="true">
+  <div class="glow-blob blob-1"></div>
+  <div class="glow-blob blob-2"></div>
+  <div class="glow-blob blob-3"></div>
+  <div class="grid-overlay"></div>
+</div>
+
+<!-- ==================== LOGIN PORTAL ==================== -->
+<div id="loginView" class="login-wrap hidden">
+  <div class="login-shell">
+    <div class="login-card glass-panel">
+      <div class="login-badge">QUANT AUTO-EXECUTION</div>
+      <div class="brand-row">
+        <div class="brand-mark">
+          <span>AA</span>
+        </div>
+        <div>
+          <div class="brand-name">Adiat Wingo Trading Zone</div>
+          <div class="brand-sub">BDT Game · DK Win — WinGo Smart Engine</div>
+        </div>
+      </div>
+
+      <div class="login-divider"></div>
+
+      <div class="login-form">
+        <div class="site-pick">
+          <span class="field-label">Trading site</span>
+          <div class="site-opts">
+            <label class="site-opt">
+              <input type="radio" name="loginSite" value="ar" checked>
+              <span><b>BDT Game</b><i>hgnice.bet</i></span>
+            </label>
+            <label class="site-opt">
+              <input type="radio" name="loginSite" value="dkwin">
+              <span><b>DK Win</b><i>dkwin0.com</i></span>
+            </label>
+          </div>
+        </div>
+        <label class="field">
+          <span class="field-label">Phone Number</span>
+          <input id="loginPhone" type="tel" placeholder="01325198814" autocomplete="username">
+        </label>
+        <label class="field">
+          <span class="field-label">Password</span>
+          <input id="loginPassword" type="password" placeholder="••••••••" autocomplete="current-password">
+        </label>
+        <button id="loginBtn" class="btn btn-primary btn-wide">Sign in &amp; load profile</button>
+        <div id="loginError" class="form-error"></div>
+      </div>
+
+      <div class="fineprint">
+        <span class="fineprint-dot"></span>
+        <span>Credentials stay on this machine in <code>data/config.json</code>. Nothing is sent anywhere except the selected site's own API.</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== QUANT TERMINAL WORKSPACE ==================== -->
+<div id="appView" class="app hidden">
+
+  <!-- Top Command Bar -->
+  <header class="topbar glass-panel">
+    <div class="topbar-left">
+      <div class="brand-row">
+        <div class="brand-mark"><span>AA</span></div>
+        <div>
+          <div class="brand-name">Adiat Wingo Trading Zone</div>
+          <div class="brand-sub">WinGo Quant Auto-Trader</div>
+        </div>
+      </div>
+      <div class="topbar-divider"></div>
+      <div class="topbar-meta">
+        <span class="pill" id="modePill">—</span>
+        <span class="pill" id="connPill">…</span>
+      </div>
+    </div>
+    <div class="topbar-right">
+      <button id="soundToggleBtn" class="btn btn-ghost btn-sm" type="button" title="Toggle countdown sound">Sound: ON</button>
+      <div class="status-pill" id="statusPill">
+        <span class="dot"></span>
+        <span id="statusText">STOPPED</span>
+      </div>
+      <button id="logoutBtn" class="btn btn-ghost btn-sm">Logout</button>
+    </div>
+  </header>
+
+  <!-- Tier 1: Live Round & Executive KPI Bento Strip -->
+  <section class="hero-strip">
+    <!-- Live Round Countdown (Top Priority) -->
+    <div class="hero-card countdown-panel glass-panel">
+      <div class="panel-head compact-head">
+        <div class="panel-title">
+          <h2>Live Round</h2>
+          <span class="panel-sub" id="gameSub">WinGo 902 · Original</span>
+        </div>
+        <span class="pill" id="phasePill">WAITING</span>
+      </div>
+      <div class="round-stage">
+        <div class="ring-wrap">
+          <svg viewBox="0 0 120 120" class="ring">
+            <defs>
+              <linearGradient id="ringGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#ffffff"/>
+                <stop offset="55%" stop-color="#cbd5e1"/>
+                <stop offset="100%" stop-color="#64748b"/>
+              </linearGradient>
+            </defs>
+            <circle cx="60" cy="60" r="52" class="ring-track"/>
+            <circle cx="60" cy="60" r="52" class="ring-fill" id="ringFill"/>
+          </svg>
+          <div class="ring-text">
+            <span id="remainSec">--</span>
+            <small>sec left</small>
+          </div>
+        </div>
+        <div class="round-issue">
+          <div class="round-label">Active Issue</div>
+          <div class="round-number" id="issueNumber">—</div>
+          <div class="round-note" id="lastResultStrip"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Account & VIP Card -->
+    <div class="hero-card profile-card glass-panel">
+      <div class="profile-top">
+        <div class="avatar" id="avatar">A</div>
+        <div class="profile-main">
+          <div class="profile-kicker">Trader Profile</div>
+          <div class="profile-name" id="profileName">—</div>
+          <div class="profile-meta" id="profileMeta">—</div>
+        </div>
+      </div>
+      <div class="profile-chips" id="profileChips"></div>
+      <div class="vip-box">
+        <div class="vip-row">
+          <span class="vip-label" id="vipLabel">VIP —</span>
+          <span class="vip-sub" id="vipSub">—</span>
+        </div>
+        <div class="vip-bar"><span id="vipFill"></span></div>
+      </div>
+    </div>
+
+    <!-- Wallets Stack -->
+    <div class="wallet-stack">
+      <div class="hero-card wallet-card glass-panel">
+        <div class="wallet-top">
+          <span class="wallet-label">Main Wallet</span>
+          <span class="wallet-tag" id="walletSiteTag">HGNICE</span>
+        </div>
+        <div class="wallet-mid">
+          <div class="wallet-value" id="mainBalance">৳0.00</div>
+          <button id="refreshBtn" class="btn btn-ghost btn-xs">Refresh</button>
+        </div>
+        <div class="wallet-sub">Withdrawable / deposit reserve</div>
+      </div>
+
+      <div class="hero-card wallet-card accent glass-panel">
+        <div class="wallet-top">
+          <span class="wallet-label">Game Wallet</span>
+          <span class="wallet-tag cyan" id="playWalletTag">LOTTERY</span>
+        </div>
+        <div class="wallet-mid">
+          <div class="wallet-value" id="playBalance">৳0.00</div>
+          <button id="syncBtn" class="btn btn-cyan btn-xs">Sync →</button>
+        </div>
+        <div class="wallet-sub" id="playWalletSub">Used for WinGo 30s bets</div>
+      </div>
+    </div>
+
+    <!-- Session P&L & Risk Guard Hero -->
+    <div class="hero-card pnl-hero-card glass-panel">
+      <div class="wallet-top">
+        <span class="wallet-label">Session P&amp;L</span>
+        <span class="pill" id="sessionIdPill">no session</span>
+      </div>
+      <div class="stat-value pnl-big" id="statPnl">৳0.00</div>
+      <div class="risk-meter">
+        <div class="bar-track"><span id="clBar"></span></div>
+        <div class="cl-labels"><span id="slLabel">SL —</span><span id="tpLabel">TP —</span></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Tier 2: Live Market desk — see the open round, read the AI edge, bet by hand -->
+  <section class="panel glass-panel live-market-panel">
+    <div class="panel-head">
+      <div class="panel-title">
+        <h2>Live Market</h2>
+        <span class="panel-sub" id="lmSub">WinGo 902 · Original</span>
+      </div>
+      <div class="panel-pills">
+        <label class="lm-toggle" title="Show Gemini's read for the open round">
+          <input id="lmAiToggle" type="checkbox" checked>
+          <span>AI hint</span>
+        </label>
+        <span class="pill" id="lmPhase">WAITING</span>
+      </div>
+    </div>
+
+    <div class="lm-grid">
+      <div class="lm-round">
+        <div class="lm-round-label">Open issue</div>
+        <div class="lm-issue" id="lmIssue">—</div>
+        <div class="lm-countdown"><span id="lmRemain">--</span><small>sec left</small></div>
+        <div class="lm-sub" id="lmLast">last draw —</div>
+      </div>
+
+      <div class="lm-ai" id="lmAiCard">
+        <div class="lm-ai-head">
+          <span class="lm-tag">GEMINI</span>
+          <span class="lm-conf" id="lmConf">—</span>
+        </div>
+        <div class="lm-ai-side" id="lmSide">waiting</div>
+        <div class="lm-conf-bar"><span id="lmConfFill"></span></div>
+        <div class="lm-ai-reason" id="lmReason">reading the market…</div>
+      </div>
+
+      <div class="lm-trade">
+        <label class="field">
+          <span class="field-label">Stake (৳)</span>
+          <input id="lmAmount" type="number" min="1" step="1" value="1">
+        </label>
+        <div class="lm-buttons" id="lmButtons"></div>
+        <div class="hint" id="lmHint"></div>
+      </div>
+    </div>
+
+    <!-- previous rounds, compact: issue + BIG / SMALL only -->
+    <div class="lm-history">
+      <div class="lm-hist-head">
+        <span class="lm-round-label">Previous draws</span>
+        <span class="lm-hist-note" id="lmDrawNote">—</span>
+      </div>
+      <div class="lm-bs" id="lmBsRows"></div>
+    </div>
+  </section>
+
+  <!-- Tier 3: 3-Column Asymmetric Command Workspace -->
+  <main class="workspace-grid">
+
+    <!-- COLUMN 1: Strategy & Execution Desk -->
+    <section class="col-desk">
+      <div class="panel glass-panel">
+        <div class="panel-head">
+          <div class="panel-title">
+            <h2>Execution Desk</h2>
+            <span class="panel-sub">Strategy &amp; risk limits</span>
+          </div>
+        </div>
+
+        <div class="form-grid">
+          <label class="field span2">
+            <span class="field-label">WinGo Game</span>
+            <select id="cfgProvider">
+              <option value="tb902">WinGo · Original 902 (green card · 30s)</option>
+              <option value="ar">WinGo 30s · BDT Game (hgnice.bet)</option>
+              <option value="dkwin">WinGo 30s · DK Win (dkwin0.com)</option>
+            </select>
+          </label>
+          <label class="field span2">
+            <span class="field-label">Algorithmic Strategy</span>
+            <select id="cfgStrategy">
+              <option value="smart">Smart follow · 1× → 2× → 4× → 8× → guard → 16× → 32×</option>
+              <option value="random">Random side · 1× → 2× → 4× → 8× → guard → 16× → 32×</option>
+              <option value="ai">AI trade · Gemini reads market + balance, sizes every bet</option>
+            </select>
+          </label>
+          <label class="field span2 ai-key-field" id="aiKeyWrap">
+            <span class="field-label">Gemini API key <span class="field-hint" id="aiKeyState">not saved</span></span>
+            <input id="cfgAiKey" type="password" autocomplete="off" spellcheck="false" placeholder="paste Gemini API key — stored on this server only">
+          </label>
+          <label class="field">
+            <span class="field-label">Base Stake (৳)</span>
+            <input id="cfgAmount" type="number" min="1" step="1" value="1">
+          </label>
+          <label class="field">
+            <span class="field-label">Market</span>
+            <select id="cfgMode">
+              <option value="bigsmall">Big / Small</option>
+              <option value="color">Red / Green</option>
+            </select>
+          </label>
+          <label class="field">
+            <span class="field-label">Stop Loss (৳)</span>
+            <input id="cfgStopLoss" type="number" min="0" step="0.5" value="5">
+          </label>
+          <label class="field">
+            <span class="field-label">Stop Profit (৳)</span>
+            <input id="cfgStopProfit" type="number" min="0" step="0.5" value="5">
+          </label>
+        </div>
+
+        <div class="action-row">
+          <button id="startBtn" class="btn btn-primary">Start auto-trade</button>
+          <button id="stopBtn" class="btn btn-danger" disabled>Stop</button>
+          <button id="saveBtn" class="btn btn-ghost" type="button" title="Save this strategy + risk setup">Save</button>
+        </div>
+
+        <div class="hint" id="transferHint"></div>
+        <div class="hint stop-reason" id="stopReasonLine"></div>
+
+        <div class="smart-strip" id="smartStrip"></div>
+      </div>
+    </section>
+
+    <!-- COLUMN 2: Session Telemetry & Draw Matrix -->
+    <section class="col-market">
+      <!-- Session Performance Telemetry -->
+      <div class="panel glass-panel">
+        <div class="panel-head">
+          <div class="panel-title">
+            <h2>Telemetry</h2>
+            <span class="panel-sub">Session metrics</span>
+          </div>
+        </div>
+        <div class="stats-grid">
+          <div class="stat">
+            <div class="stat-label">Rounds</div>
+            <div class="stat-value" id="statRounds">0</div>
+          </div>
+          <div class="stat">
+            <div class="stat-label">Wins / Losses</div>
+            <div class="stat-value" id="statWL">0 / 0</div>
+          </div>
+          <div class="stat">
+            <div class="stat-label">Win Rate</div>
+            <div class="stat-value" id="statRate">—</div>
+          </div>
+          <div class="stat">
+            <div class="stat-label">Staked</div>
+            <div class="stat-value" id="statStaked">৳0.00</div>
+          </div>
+          <div class="stat span2-stat">
+            <div class="stat-label">Current Streak</div>
+            <div class="stat-value" id="statStreak">—</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel glass-panel history-results">
+        <div class="panel-head">
+          <div class="panel-title">
+            <h2>Recent Draws</h2>
+            <span class="panel-sub">Last 15 outcomes</span>
+          </div>
+          <span class="pill" id="gameResultPill">WinGo 902</span>
+        </div>
+        <div class="result-list" id="resultList"></div>
+      </div>
+    </section>
+
+    <!-- COLUMN 3: Order Book & Engine Terminal -->
+    <section class="col-feed">
+      <div class="panel glass-panel trades-panel">
+        <div class="panel-head">
+          <div class="panel-title">
+            <h2>Trade Feed</h2>
+            <span class="panel-sub">Executed orders</span>
+          </div>
+          <span class="pill" id="tradesCount">0</span>
+        </div>
+        <div class="trades-list" id="tradesList"></div>
+      </div>
+
+      <div class="panel glass-panel logs-panel">
+        <div class="panel-head">
+          <div class="panel-title">
+            <h2>Engine Console</h2>
+            <span class="panel-sub">Live event stream</span>
+          </div>
+          <span class="pill live-dot">LIVE</span>
+        </div>
+        <div class="logs-list" id="logsList"></div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- quick market picker shown right after login -->
+  <div id="gamePick" class="game-pick hidden">
+    <div class="game-pick-card glass-panel">
+      <div class="gp-badge">CONNECT MARKET</div>
+      <div class="gp-title">Which WinGo will you trade?</div>
+      <div class="gp-sub">Ekta select koro — desk sathe sathe oi market e connect hobe.</div>
+      <div class="gp-opts" id="gpOpts"></div>
+      <div class="hint" id="gpHint"></div>
+    </div>
+  </div>
+</div>
+
+<script src="/app.js"></script>
+<script>
+(() => {
+  const remainEl = document.getElementById('remainSec');
+  const toggleBtn = document.getElementById('soundToggleBtn');
+  if (!remainEl) return;
+
+  let soundEnabled = true;
+  let audioCtx = null;
+  let lastBeepSec = null;
+
+  function ensureAudio() {
+    if (!audioCtx) {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (Ctx) audioCtx = new Ctx();
+    }
+    if (audioCtx && audioCtx.state === 'suspended') {
+      audioCtx.resume().catch(() => {});
+    }
+    return audioCtx;
+  }
+
+  // Unlock browser audio on first user interaction
+  ['pointerdown', 'keydown'].forEach(evt => {
+    window.addEventListener(evt, ensureAudio, { once: true, passive: true });
+  });
+
+  if (toggleBtn) {
+    toggleBtn.addEventListener('click', () => {
+      soundEnabled = !soundEnabled;
+      toggleBtn.textContent = soundEnabled ? 'Sound: ON' : 'Sound: OFF';
+      if (soundEnabled) {
+        ensureAudio();
+        playTone(740, 0.06, 0.08, 'sine');
+      }
+    });
+  }
+
+  function playTone(freq, duration, volume, type) {
+    if (!soundEnabled) return;
+    const ctx = ensureAudio();
+    if (!ctx || ctx.state !== 'running') return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = type || 'sine';
+    osc.frequency.setValueAtTime(freq, now);
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.exponentialRampToValueAtTime(volume, now + 0.012);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + duration + 0.02);
+  }
+
+  function checkCountdown() {
+    const raw = (remainEl.textContent || '').trim();
+    const sec = /^\d+$/.test(raw) ? parseInt(raw, 10) : null;
+
+    if (sec !== null && sec >= 1 && sec <= 5) {
+      if (lastBeepSec !== sec) {
+        lastBeepSec = sec;
+        const freq = sec === 1 ? 1046.5 : 880;
+        playTone(freq, sec === 1 ? 0.14 : 0.08, sec === 1 ? 0.16 : 0.11, 'triangle');
+      }
+    } else if (raw === '--' && lastBeepSec === 1) {
+      lastBeepSec = 0;
+      playTone(1318.5, 0.18, 0.15, 'sine');
+    } else if (sec !== null && sec > 5) {
+      lastBeepSec = null;
+    }
+  }
+
+  const observer = new MutationObserver(checkCountdown);
+  observer.observe(remainEl, { childList: true, characterData: true, subtree: true });
+})();
+
+/* Custom Glassmorphic Select Enhancer (keeps native <select> synced for app.js) */
+(() => {
+  const selects = document.querySelectorAll('select');
+  if (!selects.length) return;
+  const nativeDesc = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value');
+  const instances = [];
+
+  function closeAll(except) {
+    instances.forEach(inst => { if (inst.wrap !== except) inst.wrap.classList.remove('open'); });
+  }
+
+  selects.forEach(sel => {
+    const wrap = document.createElement('div');
+    wrap.className = 'cselect';
+    sel.parentNode.insertBefore(wrap, sel);
+    sel.classList.add('cselect-native');
+    sel.tabIndex = -1;
+    wrap.appendChild(sel);
+
+    const trigger = document.createElement('button');
+    trigger.type = 'button';
+    trigger.className = 'cselect-trigger';
+    trigger.innerHTML = '<span class="cselect-label"></span><svg class="cselect-chevron" viewBox="0 0 12 8" fill="none"><path d="M1 1.5l5 5 5-5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+    const menu = document.createElement('div');
+    menu.className = 'cselect-menu';
+
+    const labelEl = trigger.querySelector('.cselect-label');
+    const optButtons = [];
+
+    Array.from(sel.options).forEach(opt => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'cselect-opt';
+      btn.dataset.value = opt.value;
+      btn.innerHTML = '<span>' + opt.textContent + '</span><span class="cselect-opt-dot"></span>';
+      btn.addEventListener('click', e => {
+        e.stopPropagation();
+        nativeDesc.set.call(sel, opt.value);
+        syncUI();
+        sel.dispatchEvent(new Event('change', { bubbles: true }));
+        sel.dispatchEvent(new Event('blur', { bubbles: true }));
+        wrap.classList.remove('open');
+      });
+      menu.appendChild(btn);
+      optButtons.push(btn);
+    });
+
+    function syncUI() {
+      const cur = nativeDesc.get.call(sel);
+      const activeOpt = Array.from(sel.options).find(o => o.value === cur) || sel.options[0];
+      labelEl.textContent = activeOpt ? activeOpt.textContent : '';
+      optButtons.forEach(b => b.classList.toggle('active', b.dataset.value === (activeOpt && activeOpt.value)));
+    }
+
+    // Intercept programmatic sel.value = ... from app.js
+    Object.defineProperty(sel, 'value', {
+      configurable: true,
+      get() { return nativeDesc.get.call(sel); },
+      set(v) { nativeDesc.set.call(sel, v); syncUI(); }
+    });
+
+    sel.addEventListener('change', syncUI);
+    trigger.addEventListener('click', e => {
+      e.stopPropagation();
+      const willOpen = !wrap.classList.contains('open');
+      closeAll(wrap);
+      wrap.classList.toggle('open', willOpen);
+    });
+
+    wrap.appendChild(trigger);
+    wrap.appendChild(menu);
+    syncUI();
+    instances.push({ wrap, syncUI });
+  });
+
+  document.addEventListener('click', () => closeAll(null));
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') closeAll(null); });
+})();
+</script>
+</body>
+</html>
