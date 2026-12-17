@@ -1292,3 +1292,25 @@ input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
 .av-chip.ours.miss { box-shadow: 0 0 12px rgba(239, 68, 68, 0.25); }
 #remainSec.crashed { color: #f87171; }
 .ring-fill.crash { stroke: #f87171 !important; }
+
+/* ===== Aviator layout + WAITING state polish ===== */
+.av-panel .panel-head { flex-wrap: wrap; row-gap: 8px; align-items: flex-start; }
+.av-panel .panel-title { flex-wrap: wrap; row-gap: 2px; flex: 1 1 240px; }
+.av-panel .panel-title h2 { white-space: nowrap; }
+.av-panel .panel-sub { white-space: normal; line-height: 1.35; overflow-wrap: anywhere; }
+.av-panel .panel-pills { flex-wrap: wrap; gap: 6px; }
+.av-target-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
+.av-target-line b.waiting { color: #94a3b8; letter-spacing: 0.08em; font-weight: 700; }
+.av-mult.wait-text { font-size: 28px; letter-spacing: 0.1em; color: #94a3b8; line-height: 1.5; }
+.av-round { overflow-wrap: anywhere; }
+.av-status-title { overflow-wrap: anywhere; }
+.av-status-sub { overflow-wrap: anywhere; }
+.av-grid > * { min-width: 0; }
+.av-history-wrap { min-width: 0; }
+.av-hist { min-width: 0; }
+
+@media (max-width: 520px) {
+  .av-mult.wait-text { font-size: 21px; }
+  .av-panel .panel-title h2 { font-size: 13px; }
+  .av-panel .panel-sub { font-size: 10.5px; }
+}

@@ -524,17 +524,20 @@
         const p = Math.max(0, Math.min(1, mult / Math.max(tgt, 1.01)));
         ring.style.strokeDashoffset = String(326.7 * (1 - p));
       } else if (stage === 'BETTING') {
-        remEl.textContent = mult.toFixed(2) + 'x';
+        remEl.textContent = av.plannedTarget != null ? Number(av.plannedTarget).toFixed(2) + 'x' : '--';
         remEl.classList.remove('crashed');
         $('ringUnit').textContent = 'betting · ' + Math.max(0, Math.ceil((av.timeLeft || 0) / 1000)) + 's';
         const p = Math.max(0, Math.min(1, mult / Math.max(tgt, 1.01)));
         ring.style.strokeDashoffset = String(326.7 * (1 - p));
       } else {
-        remEl.textContent = crashed ? Number(lr.crashX || 0).toFixed(2) + 'x' : '--';
-        remEl.classList.toggle('crashed', !!crashed);
-        $('ringUnit').textContent = crashed ? 'crashed · waiting' : 'waiting next round';
+        remEl.textContent = 'WAIT';
+        remEl.classList.remove('crashed');
+        $('ringUnit').textContent = 'next round';
         ring.style.strokeDashoffset = String(326.7);
       }
+      // keep the ring text inside the 110px circle: long multipliers shrink
+      const len = String(remEl.textContent || '').length;
+      remEl.style.fontSize = (stage === 'WAITING') ? '15px' : (len >= 6 ? '16px' : (len >= 5 ? '19px' : ''));
       ring.classList.toggle('locked', stage === 'BETTING');
       ring.classList.toggle('drawing', stage === 'FLYING');
       ring.classList.toggle('crash', !!crashed);
@@ -544,6 +547,7 @@
       const remain = Math.max(0, Math.ceil(remainMs / 1000));
       $('remainSec').textContent = remain ? String(remain).padStart(2, '0') : '--';
       $('remainSec').classList.remove('crashed');
+      $('remainSec').style.fontSize = '';
       $('ringUnit').textContent = 'sec left';
       const phase = cur.phase || 'WAITING';
       phaseEl.textContent = phase;
@@ -560,10 +564,14 @@
     if (isAv) {
       const av = s.aviator || {};
       const lr = av.lastRound;
+      const histTop = (Array.isArray(av.history) && av.history[0]) || null;
       if (lr) {
         $('lastResultStrip').innerHTML = '<span class="round-label" style="text-transform:none">Last</span> <b>' +
           (lr.won ? 'cashed ' + Number(lr.multiplier || 0).toFixed(2) + 'x' : 'crashed ' + Number(lr.crashX || 0).toFixed(2) + 'x') +
           '</b> · ' + (lr.won ? '+' : '') + fmt(lr.pnl || 0);
+      } else if (histTop) {
+        $('lastResultStrip').innerHTML = '<span class="round-label" style="text-transform:none">Last round</span> <b>' +
+          Number(histTop.maxMultiplier || 0).toFixed(2) + 'x</b>';
       } else {
         $('lastResultStrip').innerHTML = '<span>Waiting for first Aviator round…</span>';
       }
@@ -684,45 +692,42 @@
       ? ('Round #' + String(av.roundId).slice(-6) + (plan ? ' · plan ' + plan.toFixed(2) + 'x' : ''))
       : 'Round —';
 
-    // big display: plan number at round start → live multiplier in flight → result on round end (red crash / green cashout)
+    // big display: WAITING while no round is live; once the round starts show the number
+    // (betting = plan target, flying = live multiplier)
     const mEl = $('avMult');
+    const inRound = (stage === 'BETTING' && plan != null) || stage === 'FLYING';
     mEl.classList.remove('over', 'flying', 'plan', 'crashed', 'won', 'waiting');
-    if (stage === 'BETTING') {
-      if (plan) {
-        mEl.textContent = plan.toFixed(2) + 'x';
-        mEl.classList.add('plan');
-      } else {
-        mEl.textContent = '1.00x';
-      }
+    if (stage === 'BETTING' && plan != null) {
+      mEl.textContent = plan.toFixed(2) + 'x';
+      mEl.classList.add('plan');
     } else if (stage === 'FLYING') {
       mEl.textContent = mult.toFixed(2) + 'x';
       mEl.classList.add('flying');
       if (mult >= refTarget) mEl.classList.add('over');
-    } else if (crashed) {
-      mEl.textContent = Number(lr.crashX || 0).toFixed(2) + 'x';
-      mEl.classList.add('crashed');
-    } else if (wonLast) {
-      mEl.textContent = Number(lr.multiplier || 0).toFixed(2) + 'x';
-      mEl.classList.add('won');
     } else {
-      mEl.textContent = '—';
+      mEl.textContent = 'WAITING';
       mEl.classList.add('waiting');
     }
+    mEl.classList.toggle('wait-text', !inRound);
 
-    $('avTargetLabel').textContent = plan != null ? plan.toFixed(2) + 'x' : '—';
+    const showPlan = plan != null && stage !== 'WAITING';
+    $('avTargetLabel').textContent = showPlan ? plan.toFixed(2) + 'x' : 'WAITING';
+    $('avTargetLabel').classList.toggle('waiting', !showPlan);
     $('avRiskLabel').textContent = 'SMART ' + rp.label + ' ≤' + rp.cap.toFixed(2) + 'x';
     $('avTime').textContent = stage === 'BETTING'
-      ? (plan ? 'plan locked · betting closes in ' + Math.max(0, Math.ceil((av.timeLeft || 0) / 1000)) + 's' : 'betting closes in ' + Math.max(0, Math.ceil((av.timeLeft || 0) / 1000)) + 's')
-      : (stage === 'FLYING' ? 'in flight · cashout @ ' + (plan != null ? plan.toFixed(2) : '—') + 'x' : (crashed ? 'crashed · waiting next round' : (wonLast ? 'cashed out · waiting next round' : 'waiting...')));
+      ? (showPlan ? 'betting closes in ' + Math.max(0, Math.ceil((av.timeLeft || 0) / 1000)) + 's' : 'waiting for round start…')
+      : (stage === 'FLYING'
+        ? (showPlan ? 'in flight · cashout @ ' + plan.toFixed(2) + 'x' : 'in flight')
+        : (crashed ? 'last crashed ' + Number(lr.crashX || 0).toFixed(2) + 'x · waiting next round'
+          : (wonLast ? 'last cashed ' + Number(lr.multiplier || 0).toFixed(2) + 'x · waiting next round' : 'waiting next round…')));
 
     const bar = $('avBar');
     let pct = 0;
     if (stage === 'BETTING') pct = plan ? 100 : 0;
     else if (stage === 'FLYING') pct = Math.max(0, Math.min(100, Math.round((mult / Math.max(refTarget, 1.01)) * 100)));
-    else if (wonLast) pct = 100;
     bar.style.width = pct + '%';
-    bar.classList.toggle('hit', stage === 'FLYING' ? mult >= refTarget : (stage === 'BETTING' && !!plan) || !!wonLast);
-    bar.classList.toggle('crash', !!crashed);
+    bar.classList.toggle('hit', stage === 'FLYING' ? mult >= refTarget : (stage === 'BETTING' && plan != null));
+    bar.classList.toggle('crash', false);
 
     const act = av.activeBet;
     const bs = $('avBetState');
