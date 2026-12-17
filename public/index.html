@@ -133,7 +133,7 @@
           </svg>
           <div class="ring-text">
             <span id="remainSec">--</span>
-            <small>sec left</small>
+            <small id="ringUnit">sec left</small>
           </div>
         </div>
         <div class="round-issue">
@@ -206,7 +206,7 @@
   </section>
 
   <!-- Tier 2: Live Market desk — see the open round, read the AI edge, bet by hand -->
-  <section class="panel glass-panel live-market-panel">
+  <section id="liveMarketPanel" class="panel glass-panel live-market-panel">
     <div class="panel-head">
       <div class="panel-title">
         <h2>Live Market</h2>
@@ -262,6 +262,41 @@
     </div>
   </section>
 
+  <!-- Aviator live desk (Spribe SFS bot): multiplier, target, active bet, history -->
+  <section id="avPanel" class="panel glass-panel av-panel hidden">
+    <div class="panel-head">
+      <div class="panel-title">
+        <h2>Aviator Live</h2>
+        <span class="panel-sub" id="avSub">Spribe · auto-bet + auto-cashout</span>
+      </div>
+      <div class="panel-pills">
+        <button id="avOpenGame" class="btn btn-ghost btn-sm" type="button">Open real game ↗</button>
+        <span class="pill" id="avConn">OFFLINE</span>
+        <span class="pill" id="avStage">WAITING</span>
+      </div>
+    </div>
+    <div class="av-grid">
+      <div class="av-mult-box">
+        <div class="av-round" id="avRound">Round —</div>
+        <div class="av-mult" id="avMult">1.00x</div>
+        <div class="av-target-line">Target <b id="avTargetLabel">2.00x</b> · <span id="avTime">—</span></div>
+        <div class="av-bar"><span id="avBar"></span></div>
+      </div>
+      <div class="av-status-box">
+        <div class="av-status-title" id="avBetState">Waiting for next round…</div>
+        <div class="av-status-sub" id="avBetDetail">Bot places the stake every round during the 5s betting window.</div>
+        <div class="av-last" id="avLast">No settled rounds yet.</div>
+      </div>
+    </div>
+    <div class="av-history-wrap">
+      <div class="av-hist-head">
+        <span class="lm-round-label">Previous rounds</span>
+        <span class="lm-hist-note" id="avHistNote">—</span>
+      </div>
+      <div class="av-hist" id="avHistory"></div>
+    </div>
+  </section>
+
   <!-- Tier 3: 3-Column Asymmetric Command Workspace -->
   <main class="workspace-grid">
 
@@ -281,9 +316,10 @@
             <select id="cfgProvider">
               <option value="tb902">WinGo · Original 902 (green card · 30s)</option>
               <option value="ar">WinGo 30s · logged-in site (BDT Game / DK Win)</option>
+              <option value="aviator">Aviator · Spribe (auto-bet + auto-cashout target)</option>
             </select>
           </label>
-          <label class="field span2">
+          <label class="field span2 wg-field">
             <span class="field-label">Algorithmic Strategy</span>
             <select id="cfgStrategy">
               <option value="smart">Smart follow · 1× → 2× → 4× → 8× → 16× → guard (trend or 5 min) → 32× → 64×</option>
@@ -291,21 +327,37 @@
               <option value="ai">AI trade · Gemini reads market + balance, sizes every bet</option>
             </select>
           </label>
-          <label class="field span2 ai-key-field" id="aiKeyWrap">
+          <label class="field span2 ai-key-field wg-field" id="aiKeyWrap">
             <span class="field-label">Gemini API key <span class="field-hint" id="aiKeyState">not saved</span></span>
             <input id="cfgAiKey" type="password" autocomplete="off" spellcheck="false" placeholder="paste Gemini API key — stored on this server only">
           </label>
-          <label class="field">
+          <label class="field wg-field">
             <span class="field-label">Base Stake (৳)</span>
             <input id="cfgAmount" type="number" min="1" step="1" value="1">
           </label>
-          <label class="field">
+          <label class="field wg-field">
             <span class="field-label">Market</span>
             <select id="cfgMode">
               <option value="bigsmall">Big / Small</option>
               <option value="color">Red / Green</option>
             </select>
           </label>
+          <label class="field av-field hidden">
+            <span class="field-label">Aviator Stake (৳)</span>
+            <input id="cfgAvAmount" type="number" min="10" step="1" value="10">
+          </label>
+          <label class="field av-field hidden">
+            <span class="field-label">Auto Cashout Target (×)</span>
+            <input id="cfgAvTarget" type="number" min="1.01" max="100" step="0.01" value="2">
+          </label>
+          <div class="av-presets av-field hidden span2" id="avPresets">
+            <button type="button" class="btn btn-ghost btn-xs" data-av-target="1.5">1.5x</button>
+            <button type="button" class="btn btn-ghost btn-xs" data-av-target="2">2x</button>
+            <button type="button" class="btn btn-ghost btn-xs" data-av-target="3">3x</button>
+            <button type="button" class="btn btn-ghost btn-xs" data-av-target="5">5x</button>
+            <button type="button" class="btn btn-ghost btn-xs" data-av-target="10">10x</button>
+            <span class="field-hint">Bot bets every round and cashes out at/above target — high target = high risk.</span>
+          </div>
           <label class="field">
             <span class="field-label">Stop Loss (৳)</span>
             <input id="cfgStopLoss" type="number" min="0" step="0.5" value="5">
@@ -406,7 +458,7 @@
   <div id="gamePick" class="game-pick hidden">
     <div class="game-pick-card glass-panel">
       <div class="gp-badge">CONNECT MARKET</div>
-      <div class="gp-title">Which WinGo will you trade?</div>
+      <div class="gp-title">Which market will you trade?</div>
       <div class="gp-sub">Ekta select koro — desk sathe sathe oi market e connect hobe.</div>
       <div class="gp-opts" id="gpOpts"></div>
       <div class="hint" id="gpHint"></div>
