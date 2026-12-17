@@ -113,7 +113,8 @@
       ['Pending approval', s.pending || 0, s.pending ? 'red' : ''],
       ['Blocked', s.blocked || 0, s.blocked ? 'red' : ''],
       ['BDT Game', s.ar || 0, ''],
-      ['DK Win', s.dkwin || 0, '']
+      ['DK Win', s.dkwin || 0, ''],
+      ['BGD88', s.bgd88 || 0, '']
     ];
     $('stats').innerHTML = cells.map(c =>
       '<div class="ad-stat"><div class="k">' + esc(c[0]) + '</div><div class="v ' + c[2] + '">' + esc(c[1]) + '</div></div>'
@@ -138,7 +139,7 @@
         : '<div class="ad-pw masked">••••••••</div>';
       const siteTag = u.site === 'dkwin'
         ? '<span class="ad-tag dkwin">DK Win</span>'
-        : '<span class="ad-tag ar">BDT Game</span>';
+        : (u.site === 'bgd88' ? '<span class="ad-tag bgd88">BGD88</span>' : '<span class="ad-tag ar">BDT Game</span>');
       const pending = u.approved === false;
       const statusTag = u.blocked
         ? '<span class="ad-tag blocked">Blocked</span>'
@@ -246,7 +247,7 @@
     const name = prof.nickName || prof.userName || u.phone || 'User';
     $('dName').textContent = name;
     const isPending = u.approved === false;
-    $('dSub').textContent = (u.phone || '') + ' · ' + (u.site === 'dkwin' ? 'DK Win' : 'BDT Game') + (u.blocked ? ' · BLOCKED' : (isPending ? ' · PENDING APPROVAL' : ' · Active')) + (u.botOff ? ' · BOT OFF' : '');
+    $('dSub').textContent = (u.phone || '') + ' · ' + (u.site === 'dkwin' ? 'DK Win' : (u.site === 'bgd88' ? 'BGD88' : 'BDT Game')) + (u.blocked ? ' · BLOCKED' : (isPending ? ' · PENDING APPROVAL' : ' · Active')) + (u.botOff ? ' · BOT OFF' : '');
 
     const kv = [];
     kv.push(['Number', esc(u.phone || '—'), true]);

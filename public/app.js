@@ -52,11 +52,16 @@
   // ---------- login ----------
   $('loginBtn').addEventListener('click', doLogin);
   $('loginPassword').addEventListener('keydown', e => { if (e.key === 'Enter') doLogin(); });
+  document.querySelectorAll('input[name="loginSite"]').forEach(r => r.addEventListener('change', () => {
+    const bgd = r.checked && r.value === 'bgd88';
+    $('loginIdLabel').textContent = bgd ? 'BGD88 Username' : 'Phone Number';
+    $('loginPhone').placeholder = bgd ? 'adiatx' : '';
+  }));
   async function doLogin() {
     const phone = $('loginPhone').value.trim();
     const password = $('loginPassword').value;
     const picked = document.querySelector('input[name="loginSite"]:checked');
-    const site = (picked && picked.value === 'dkwin') ? 'dkwin' : 'ar';
+    const site = (picked && picked.value === 'dkwin') ? 'dkwin' : (picked && picked.value === 'bgd88' ? 'bgd88' : 'ar');
     $('loginError').textContent = '';
     if (!phone || !password) { $('loginError').textContent = 'Phone and password required.'; return; }
     const btn = $('loginBtn'); btn.disabled = true; btn.textContent = 'Signing in…';
@@ -68,7 +73,12 @@
     show('app');
     playLoginSound();
     connectStream();
-    openGamePick(site, site === 'dkwin' ? 'dkwin' : 'ar', false);
+    if (site === 'bgd88') {
+      // BGD88 is Aviator-only — the Spribe bot auto-connects after login
+      $('gamePick').classList.add('hidden');
+    } else {
+      openGamePick(site, site === 'dkwin' ? 'dkwin' : 'ar', false);
+    }
   }
 
   // login jingle — served from the app so the page can reach it (public/login.mp3)
@@ -91,9 +101,12 @@
     if (typeof s.loggedIn === 'boolean') return s.loggedIn;
     return !!(s.profile || s.status === 'running' || (s.session && s.session.id));
   }
+  function siteLabel(site) {
+    return site === 'bgd88' ? 'BGD88' : (site === 'dkwin' ? 'DK Win' : 'BDT Game');
+  }
   function snapSite(s) {
-    if (s && s.game && s.game.site === 'dkwin') return 'dkwin';
-    return (state && state.game && state.game.site === 'dkwin') ? 'dkwin' : 'ar';
+    if (s && s.game && (s.game.site === 'dkwin' || s.game.site === 'bgd88')) return s.game.site;
+    return (state && state.game && (state.game.site === 'dkwin' || state.game.site === 'bgd88')) ? state.game.site : 'ar';
   }
   function snapMarket(s, fallbackSite) {
     const p = s && s.game && s.game.provider;
@@ -104,13 +117,16 @@
   }
 
   function openGamePick(site, current, allowClose) {
-    site = site === 'dkwin' ? 'dkwin' : 'ar';
+    site = site === 'dkwin' ? 'dkwin' : (site === 'bgd88' ? 'bgd88' : 'ar');
     const dk = site === 'dkwin';
+    const bgd = site === 'bgd88';
     gamePickSite = site;
-    gamePickActive = current === 'tb902' ? 'tb902' : (current === 'aviator' ? 'aviator' : (dk ? 'dkwin' : 'ar'));
+    gamePickActive = current === 'tb902' ? 'tb902' : (current === 'aviator' ? 'aviator' : (bgd ? 'aviator' : (dk ? 'dkwin' : 'ar')));
     gamePickCanClose = !!allowClose;
     const sfx = dk ? 'dk' : 'ar';
-    const opts = [
+    const opts = bgd ? [
+      { provider: 'aviator', img: '/games/aviator-' + sfx + '.png', name: 'Aviator', site: 'BGD88 · Spribe', note: 'Smart Trade bot · low ≤2x / mid ≤3.5x / high ≤5x dynamic cashout · stake from ৳10', tag: 'BOT', off: false }
+    ] : [
       { provider: dk ? 'dkwin' : 'ar', img: '/games/wingo30s-' + sfx + '.png', name: 'WinGo 30s', site: dk ? 'DK Win' : 'BDT Game', note: 'Classic 30s round · site game wallet · AI + Live Market', tag: 'THIS SITE', off: false },
       { provider: 'tb902', img: '/games/wingo902-' + sfx + '.png', name: 'WinGo Original 902', site: dk ? 'DK Win · Original' : 'BDT Game · Original', note: 'Green card · 30s · live WSS room · AI + Live Market', tag: 'ORIGINAL', off: false },
       { provider: 'aviator', img: '/games/aviator-' + sfx + '.png', name: 'Aviator', site: dk ? 'DK Win · Spribe' : 'BDT Game · Spribe', note: 'Smart Trade bot · low ≤2x / mid ≤3.5x / high ≤5x dynamic cashout · stake from ৳10', tag: 'BOT', off: false }
@@ -315,6 +331,8 @@
     // topbar status
     const running = s.status === 'running';
     const isAv = (s.game && s.game.provider === 'aviator') || (s.settings && s.settings.provider === 'aviator');
+    const siteNow = snapSite(s);
+    const bgd = siteNow === 'bgd88';
     $('statusPill').classList.toggle('running', running);
     $('statusText').textContent = running ? 'RUNNING' : 'STOPPED';
 
@@ -337,10 +355,15 @@
       $('profileMeta').textContent = 'ID ' + (p.userId || '—') + ' · ' + (p.userName || '') + ' · joined ' + (p.addTime || '—');
       const chips = [];
       chips.push('<span class="chip ok">UID ' + (p.userId != null ? p.userId : '—') + '</span>');
-      chips.push('<span class="chip ' + (p.isAllowWithdraw ? 'ok' : '') + '">' + (p.isAllowWithdraw ? 'Withdraw enabled' : 'Withdraw locked') + '</span>');
-      chips.push('<span class="chip">Integral ' + (p.integral != null ? p.integral : '—') + '</span>');
-      chips.push('<span class="chip">Codes ' + (p.amountofCode != null ? p.amountofCode : '—') + '</span>');
-      if (p.inviteCode) chips.push('<span class="chip">Invite ' + p.inviteCode + '</span>');
+      if (bgd) {
+        chips.push('<span class="chip">BGD88 · Aviator only</span>');
+        chips.push('<span class="chip">Wallet SAFE_BOX · BDT</span>');
+      } else {
+        chips.push('<span class="chip ' + (p.isAllowWithdraw ? 'ok' : '') + '">' + (p.isAllowWithdraw ? 'Withdraw enabled' : 'Withdraw locked') + '</span>');
+        chips.push('<span class="chip">Integral ' + (p.integral != null ? p.integral : '—') + '</span>');
+        chips.push('<span class="chip">Codes ' + (p.amountofCode != null ? p.amountofCode : '—') + '</span>');
+        if (p.inviteCode) chips.push('<span class="chip">Invite ' + p.inviteCode + '</span>');
+      }
       $('profileChips').innerHTML = chips.join('');
     }
     if (s.vip) {
@@ -361,16 +384,19 @@
     const tbMode = (s.game && s.game.provider === 'tb902');
     $('playWalletSub').textContent = isAv ? 'Used for Aviator bets (Spribe)' : (tbMode ? 'WinGo Original (902) wallet' : 'Used for WinGo 30s bets');
     $('playWalletTag').textContent = isAv ? 'AVIATOR' : (tbMode ? 'ORIGINAL' : 'LOTTERY');
-    $('syncBtn').disabled = tbMode;
-    $('syncBtn').title = tbMode ? 'Original WinGo is funded inside HGNICE — use the site wallet transfer' : '';
+    $('syncBtn').disabled = tbMode || bgd;
+    $('syncBtn').title = bgd ? 'BGD88 has one SAFE_BOX wallet — top up there directly'
+      : (tbMode ? 'Original WinGo is funded inside HGNICE — use the site wallet transfer' : '');
 
     // show the right execution fields for the chosen market
     document.querySelectorAll('.wg-field').forEach(el => el.classList.toggle('hidden', isAv));
     document.querySelectorAll('.av-field').forEach(el => el.classList.toggle('hidden', !isAv));
+    const provLabel = $('cfgProvider').closest('label');
+    if (provLabel) provLabel.classList.toggle('hidden', bgd);
 
     // settings — don't overwrite while user is typing
     if (!settingsDirty) {
-      const pv = s.settings.provider === 'tb902' ? 'tb902' : (s.settings.provider === 'aviator' ? 'aviator' : 'ar');
+      const pv = (bgd || s.settings.provider === 'aviator') ? 'aviator' : (s.settings.provider === 'tb902' ? 'tb902' : 'ar');
       $('cfgProvider').value = pv;
       $('cfgAmount').value = s.settings.amount;
       $('cfgAvAmount').value = s.settings.avAmount != null ? s.settings.avAmount : 10;
@@ -393,11 +419,12 @@
     // active game + connection state
     const g = s.game || {};
     const gameShort = g.short || 'WinGo';
-    $('gameSub').textContent = isAv ? ('Aviator · ' + (g.site === 'dkwin' ? 'DK Win' : 'BDT Game') + ' · Spribe')
+    $('gameSub').textContent = isAv ? ('Aviator · ' + siteLabel(g.site) + ' · Spribe')
       : (gameShort + (g.provider === 'tb902' ? ' · Original' : (g.provider === 'dkwin' ? ' · DK Win' : ' · BDT Game')));
-    $('walletSiteTag').textContent = (g.site === 'dkwin' || g.provider === 'dkwin') ? 'DK WIN' : 'HGNICE';
+    $('walletSiteTag').textContent = g.site === 'bgd88' ? 'BGD88' : ((g.site === 'dkwin' || g.provider === 'dkwin') ? 'DK WIN' : 'HGNICE');
     $('gameResultPill').textContent = gameShort;
     $('switchMarketBtn').textContent = 'Market: ' + (g.provider === 'tb902' ? 'WinGo 902' : (isAv ? 'Aviator' : 'WinGo 30s'));
+    $('switchMarketBtn').classList.toggle('hidden', bgd);
     const conn = $('connPill');
     if (g.provider === 'ar' || g.provider === 'dkwin') { conn.textContent = 'API'; conn.className = 'pill live'; }
     else if (g.ready) { conn.textContent = 'LIVE'; conn.className = 'pill live'; }
@@ -680,7 +707,7 @@
     $('avPanel').dataset.state = stage === 'FLYING' ? 'fly'
       : (stage === 'BETTING' ? 'bet' : (crashed ? 'crash' : (wonLast ? 'win' : 'wait')));
 
-    $('avSub').textContent = 'Spribe · ' + (g.site === 'dkwin' ? 'DK Win' : 'BDT Game') + ' · Smart Trade ' + rp.label + ' risk (cap ' + rp.cap.toFixed(2) + 'x) · ৳' + Number(s.settings.avAmount || 10) + '/round';
+    $('avSub').textContent = 'Spribe · ' + siteLabel(g.site) + ' · Smart Trade ' + rp.label + ' risk (cap ' + rp.cap.toFixed(2) + 'x) · ৳' + Number(s.settings.avAmount || 10) + '/round';
     const conn = $('avConn');
     if (av.ready) { conn.textContent = 'LIVE'; conn.className = 'pill live'; }
     else if (av.connected) { conn.textContent = 'CONNECTING'; conn.className = 'pill warn'; }

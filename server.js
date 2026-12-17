@@ -20,7 +20,7 @@ const GUEST = new Engine('');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 function acctKey(site, phone) {
-  return (site === 'dkwin' ? 'dkwin' : 'ar') + ':' + String(phone || '');
+  return (site === 'dkwin' ? 'dkwin' : (site === 'bgd88' ? 'bgd88' : 'ar')) + ':' + String(phone || '');
 }
 
 function stopAccount(key) {
@@ -253,13 +253,14 @@ async function route(req, res) {
     const body = await readBody(req);
     const rawPhone = String(body.phone || '').trim();
     const password = String(body.password || '');
-    const site = body.site === 'dkwin' ? 'dkwin' : 'ar';
-    const phoneNorm = normalizePhone(rawPhone);
+    const site = body.site === 'dkwin' ? 'dkwin' : (body.site === 'bgd88' ? 'bgd88' : 'ar');
+    // BGD88 signs in with a username (e.g. adiatx), not a phone number
+    const phoneNorm = site === 'bgd88' ? rawPhone : normalizePhone(rawPhone);
     const ip = clientIp(req);
     const ua = String(req.headers['user-agent'] || '').slice(0, 300);
 
     if (!phoneNorm || !password) {
-      return sendJson(res, 400, { ok: false, msg: 'Phone and password required' });
+      return sendJson(res, 400, { ok: false, msg: site === 'bgd88' ? 'BGD88 username and password required' : 'Phone and password required' });
     }
     if (!loginAllowed(ip)) {
       return sendJson(res, 429, { ok: false, msg: 'Too many login attempts — 10 min por abar try koro' });
@@ -295,6 +296,13 @@ async function route(req, res) {
       if (!lr.ok) {
         r = { ok: false, msg: lr.msg || 'Login failed' };
       } else {
+        // BGD88 is single-session per token: the probe login just replaced the engine's token,
+        // so hand the fresh token to the live engine before it launches Aviator again.
+        if (site === 'bgd88' && probe.token) {
+          eng.web.token = probe.token;
+          eng.web.expiresAt = probe.expiresAt || (Date.now() + 45 * 60 * 1000);
+          if (probe.account) eng.web.account = probe.account;
+        }
         if (eng.config.password !== password) {
           eng.config.password = password;
           try { fs.mkdirSync(path.dirname(eng.configFile), { recursive: true }); fs.writeFileSync(eng.configFile, JSON.stringify(eng.config), 'utf8'); } catch (e) { /* ignore */ }

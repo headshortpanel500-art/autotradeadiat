@@ -487,7 +487,7 @@ input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
 
 /* site picker on the login card: which platform the account lives on */
 .site-pick { display: flex; flex-direction: column; gap: 8px; }
-.site-opts { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
+.site-opts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .site-opt { position: relative; display: block; cursor: pointer; }
 .site-opt input { position: absolute; opacity: 0; pointer-events: none; }
 .site-opt span {
