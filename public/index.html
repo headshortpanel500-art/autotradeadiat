@@ -69,21 +69,6 @@
         <div id="loginError" class="form-error"></div>
       </div>
 
-      <div class="login-games" aria-hidden="true">
-        <div class="lg-track">
-          <img src="/games/wingo-30s.svg" alt="" loading="eager" decoding="async">
-          <img src="/games/wingo-902.svg" alt="" loading="eager" decoding="async">
-          <img src="/games/aviator.svg" alt="" loading="eager" decoding="async">
-          <img src="/games/crash.svg" alt="" loading="eager" decoding="async">
-          <img src="/games/mines.svg" alt="" loading="eager" decoding="async">
-          <img src="/games/plinko.svg" alt="" loading="eager" decoding="async">
-          <img src="/games/wingo-30s.svg" alt="" loading="eager" decoding="async">
-          <img src="/games/wingo-902.svg" alt="" loading="eager" decoding="async">
-          <img src="/games/aviator.svg" alt="" loading="eager" decoding="async">
-          <img src="/games/crash.svg" alt="" loading="eager" decoding="async">
-        </div>
-      </div>
-
       <div class="fineprint">
         <span class="fineprint-dot"></span>
         <span>Credentials stay on this machine in <code>data/config.json</code>. Nothing is sent anywhere except the selected site's own API.</span>
@@ -157,9 +142,6 @@
           <div class="round-note" id="lastResultStrip"></div>
         </div>
       </div>
-      <div class="live-game-banner">
-        <img id="liveGameThumb" src="/games/wingo-30s.svg" alt="WinGo 30s" loading="eager" decoding="async">
-      </div>
     </div>
 
     <!-- Account & VIP Card -->
@@ -220,85 +202,6 @@
         <div class="bar-track"><span id="clBar"></span></div>
         <div class="cl-labels"><span id="slLabel">SL —</span><span id="tpLabel">TP —</span></div>
       </div>
-    </div>
-  </section>
-
-  <!-- Game Arena — live game art, WinGo markets connect to the desk, other site games open on the site -->
-  <section class="panel glass-panel game-arena-panel">
-    <div class="panel-head">
-      <div class="panel-title">
-        <h2>Game Arena</h2>
-        <span class="panel-sub">WinGo markets auto-trade here · Aviator, Crash, Mines, Plinko, Dice, Limbo open on your site</span>
-      </div>
-      <div class="panel-pills">
-        <span class="pill live" id="arenaPill">LIVE GAMES</span>
-      </div>
-    </div>
-    <div class="game-grid" id="gameArena">
-      <button type="button" class="game-card" data-provider="ar">
-        <span class="gc-art"><img src="/games/wingo-30s.svg" alt="WinGo 30s" loading="lazy" decoding="async"></span>
-        <span class="gc-body">
-          <span class="gc-name">WinGo 30s</span>
-          <span class="gc-note">BDT Game · DK Win · 30s draw</span>
-          <span class="gc-tag">TRADE NOW</span>
-        </span>
-      </button>
-      <button type="button" class="game-card" data-provider="tb902">
-        <span class="gc-art"><img src="/games/wingo-902.svg" alt="WinGo Original 902" loading="lazy" decoding="async"></span>
-        <span class="gc-body">
-          <span class="gc-name">WinGo Original 902</span>
-          <span class="gc-note">Green card · live WSS room</span>
-          <span class="gc-tag">TRADE NOW</span>
-        </span>
-      </button>
-      <button type="button" class="game-card site-game" data-site-game="aviator">
-        <span class="gc-art"><img src="/games/aviator.svg" alt="Aviator" loading="lazy" decoding="async"></span>
-        <span class="gc-body">
-          <span class="gc-name">Aviator</span>
-          <span class="gc-note">Fly up · cash out before crash</span>
-          <span class="gc-tag">SITE GAME ↗</span>
-        </span>
-      </button>
-      <button type="button" class="game-card site-game" data-site-game="crash">
-        <span class="gc-art"><img src="/games/crash.svg" alt="Crash" loading="lazy" decoding="async"></span>
-        <span class="gc-body">
-          <span class="gc-name">Crash</span>
-          <span class="gc-note">Rocket curve · cash out in time</span>
-          <span class="gc-tag">SITE GAME ↗</span>
-        </span>
-      </button>
-      <button type="button" class="game-card site-game" data-site-game="mines">
-        <span class="gc-art"><img src="/games/mines.svg" alt="Mines" loading="lazy" decoding="async"></span>
-        <span class="gc-body">
-          <span class="gc-name">Mines</span>
-          <span class="gc-note">Reveal gems · avoid mines</span>
-          <span class="gc-tag">SITE GAME ↗</span>
-        </span>
-      </button>
-      <button type="button" class="game-card site-game" data-site-game="plinko">
-        <span class="gc-art"><img src="/games/plinko.svg" alt="Plinko" loading="lazy" decoding="async"></span>
-        <span class="gc-body">
-          <span class="gc-name">Plinko</span>
-          <span class="gc-note">Drop the ball · edge multipliers</span>
-          <span class="gc-tag">SITE GAME ↗</span>
-        </span>
-      </button>
-      <button type="button" class="game-card site-game" data-site-game="dice">
-        <span class="gc-art"><img src="/games/dice.svg" alt="Dice" loading="lazy" decoding="async"></span>
-        <span class="gc-body">
-          <span class="gc-name">Dice</span>
-          <span class="gc-note">Roll over · under · exact</span>
-          <span class="gc-tag">SITE GAME ↗</span>
-        </span>
-      </button>
-      <button type="button" class="game-card site-game" data-site-game="limbo">
-        <span class="gc-art"><img src="/games/limbo.svg" alt="Limbo" loading="lazy" decoding="async"></span>
-        <span class="gc-body">
-          <span class="gc-name">Limbo</span>
-          <span class="gc-note">Pick a target · beat the roll</span>
-          <span class="gc-tag">SITE GAME ↗</span>
-        </span>
-      </button>
     </div>
   </section>
 
