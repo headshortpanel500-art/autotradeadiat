@@ -434,7 +434,8 @@
     $('stopBtn').disabled = !running;
     $('stopReasonLine').textContent = !running && s.stopReason ? 'Last stop: ' + ({
       manual: 'stopped by you', stop_loss: 'stop loss reached', take_profit: 'stop profit reached',
-      insufficient_balance: 'insufficient game wallet balance', login_failed: 'login failed'
+      insufficient_balance: 'insufficient game wallet balance', login_failed: 'login failed',
+      session_expired: 'site session expired — website e abar login koro'
     }[s.stopReason] || s.stopReason) : (running ? (isAv
       ? 'Aviator Smart Trade · ' + AV_RISK[avSettingsRisk].label + ' risk (dynamic cashout under ' + AV_RISK[avSettingsRisk].cap.toFixed(2) + 'x) · ৳' + Number(s.settings.avAmount || 10) + ' every round · engine enforces SL/TP'
       : (stratRaw === 'ai'
