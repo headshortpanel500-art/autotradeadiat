@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 180" role="img" aria-label="Plinko">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0c1a2e"/><stop offset="0.6" stop-color="#1d4ed8"/><stop offset="1" stop-color="#7c3aed"/>
+    </linearGradient>
+    <radialGradient id="ball" cx="0.35" cy="0.3" r="0.7">
+      <stop offset="0" stop-color="#fff7ed"/><stop offset="0.5" stop-color="#fbbf24"/><stop offset="1" stop-color="#b45309"/>
+    </radialGradient>
+  </defs>
+  <rect width="320" height="180" rx="18" fill="url(#bg)"/>
+  <text x="22" y="42" font-family="Segoe UI, Arial, sans-serif" font-size="23" font-weight="900" fill="#ffffff">Plinko</text>
+  <text x="22" y="62" font-family="Segoe UI, Arial, sans-serif" font-size="11" fill="#bfdbfe">Drop the ball · hit the edge</text>
+  <g fill="#e0e7ff" opacity="0.9">
+    <circle cx="170" cy="44" r="3.5"/><circle cx="190" cy="44" r="3.5"/><circle cx="210" cy="44" r="3.5"/><circle cx="230" cy="44" r="3.5"/><circle cx="250" cy="44" r="3.5"/><circle cx="270" cy="44" r="3.5"/>
+    <circle cx="160" cy="62" r="3.5"/><circle cx="180" cy="62" r="3.5"/><circle cx="200" cy="62" r="3.5"/><circle cx="220" cy="62" r="3.5"/><circle cx="240" cy="62" r="3.5"/><circle cx="260" cy="62" r="3.5"/><circle cx="280" cy="62" r="3.5"/>
+    <circle cx="170" cy="80" r="3.5"/><circle cx="190" cy="80" r="3.5"/><circle cx="210" cy="80" r="3.5"/><circle cx="230" cy="80" r="3.5"/><circle cx="250" cy="80" r="3.5"/><circle cx="270" cy="80" r="3.5"/>
+    <circle cx="160" cy="98" r="3.5"/><circle cx="180" cy="98" r="3.5"/><circle cx="200" cy="98" r="3.5"/><circle cx="220" cy="98" r="3.5"/><circle cx="240" cy="98" r="3.5"/><circle cx="260" cy="98" r="3.5"/><circle cx="280" cy="98" r="3.5"/>
+    <circle cx="170" cy="116" r="3.5"/><circle cx="190" cy="116" r="3.5"/><circle cx="210" cy="116" r="3.5"/><circle cx="230" cy="116" r="3.5"/><circle cx="250" cy="116" r="3.5"/><circle cx="270" cy="116" r="3.5"/>
+    <circle cx="160" cy="134" r="3.5"/><circle cx="180" cy="134" r="3.5"/><circle cx="200" cy="134" r="3.5"/><circle cx="220" cy="134" r="3.5"/><circle cx="240" cy="134" r="3.5"/><circle cx="260" cy="134" r="3.5"/><circle cx="280" cy="134" r="3.5"/>
+  </g>
+  <circle cx="210" cy="44" r="9" fill="url(#ball)">
+    <animate attributeName="cy" values="38;130;38" dur="2.6s" repeatCount="indefinite"/>
+  </circle>
+  <g>
+    <rect x="150" y="150" width="22" height="18" rx="4" fill="#f87171"/>
+    <rect x="176" y="150" width="22" height="18" rx="4" fill="#fb923c"/>
+    <rect x="202" y="150" width="22" height="18" rx="4" fill="#facc15"/>
+    <rect x="228" y="150" width="22" height="18" rx="4" fill="#4ade80"/>
+    <rect x="254" y="150" width="22" height="18" rx="4" fill="#fb923c"/>
+    <rect x="280" y="150" width="22" height="18" rx="4" fill="#f87171"/>
+  </g>
+</svg>

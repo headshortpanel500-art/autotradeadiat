@@ -109,13 +109,14 @@
     gamePickActive = current === 'tb902' ? 'tb902' : (dk ? 'dkwin' : 'ar');
     gamePickCanClose = !!allowClose;
     const opts = [
-      { provider: dk ? 'dkwin' : 'ar', name: 'WinGo 30s', site: dk ? 'DK Win' : 'BDT Game', note: 'Classic 30s round · site game wallet · AI + Live Market', tag: 'THIS SITE', off: false },
-      { provider: 'tb902', name: 'WinGo Original 902', site: dk ? 'DK Win · Original' : 'BDT Game · Original', note: 'Green card · 30s · live WSS room · AI + Live Market', tag: 'ORIGINAL', off: false }
+      { provider: dk ? 'dkwin' : 'ar', img: '/games/wingo-30s.svg', name: 'WinGo 30s', site: dk ? 'DK Win' : 'BDT Game', note: 'Classic 30s round · site game wallet · AI + Live Market', tag: 'THIS SITE', off: false },
+      { provider: 'tb902', img: '/games/wingo-902.svg', name: 'WinGo Original 902', site: dk ? 'DK Win · Original' : 'BDT Game · Original', note: 'Green card · 30s · live WSS room · AI + Live Market', tag: 'ORIGINAL', off: false }
     ];
     const wrap = $('gpOpts');
     wrap.innerHTML = opts.map(o => {
       const on = o.provider === gamePickActive;
       return '<button type="button" class="gp-opt' + (on ? ' active' : '') + '" data-provider="' + o.provider + '"' + (o.off ? ' disabled' : '') + '>' +
+        '<span class="gp-thumb"><img src="' + o.img + '" alt="' + o.name + '" loading="lazy" decoding="async"></span>' +
         '<span class="gp-site">' + o.site + '</span>' +
         '<span class="gp-name">' + o.name + '</span>' +
         '<span class="gp-note">' + o.note + '</span>' +
@@ -150,6 +151,34 @@
     }
   });
   $('gpClose').addEventListener('click', () => { $('gamePick').classList.add('hidden'); });
+
+  // Game Arena: WinGo cards connect the desk market, site games open on the current site
+  $('gameArena').addEventListener('click', async e => {
+    const card = e.target.closest('.game-card');
+    if (!card) return;
+    if (card.dataset.siteGame) {
+      const site = snapSite(state) === 'dkwin' ? 'dkwin' : 'ar';
+      const url = site === 'dkwin' ? 'https://dkwin0.com' : 'https://hgnice.bet';
+      window.open(url, '_blank', 'noopener');
+      return;
+    }
+    const provider = card.dataset.provider;
+    const gameSite = snapSite(state);
+    const target = provider === 'tb902' ? 'tb902' : (gameSite === 'dkwin' ? 'dkwin' : 'ar');
+    const curProv = state && state.game ? (state.game.provider === 'tb902' ? 'tb902' : (state.game.provider === 'dkwin' ? 'dkwin' : 'ar')) : '';
+    if (target === curProv) return;
+    card.classList.add('connecting');
+    const r = await api('/api/settings', { provider: target });
+    card.classList.remove('connecting');
+    if (r.json && r.json.ok !== false) {
+      settingsDirty = false;
+      $('cfgProvider').value = target === 'tb902' ? 'tb902' : 'ar';
+      const st = await api('/api/state');
+      if (st.json && st.json.state) renderState(st.json.state);
+    } else {
+      alert((r.json && r.json.msg) || 'Could not connect');
+    }
+  });
   $('switchMarketBtn').addEventListener('click', () => {
     openGamePick(snapSite(state), snapMarket(state), true);
   });
@@ -329,6 +358,23 @@
     const g = s.game || {};
     const gameShort = g.short || 'WinGo';
     $('gameSub').textContent = gameShort + (g.provider === 'tb902' ? ' · Original' : (g.provider === 'dkwin' ? ' · DK Win' : ' · BDT Game'));
+    const liveThumb = $('liveGameThumb');
+    if (liveThumb) {
+      const wantSrc = g.provider === 'tb902' ? '/games/wingo-902.svg' : '/games/wingo-30s.svg';
+      const wantAlt = g.provider === 'tb902' ? 'WinGo Original 902' : 'WinGo 30s';
+      if (liveThumb.getAttribute('src') !== wantSrc) liveThumb.setAttribute('src', wantSrc);
+      if (liveThumb.alt !== wantAlt) liveThumb.alt = wantAlt;
+    }
+    const gameArena = $('gameArena');
+    if (gameArena) {
+      const activeProv = g.provider === 'tb902' ? 'tb902' : 'ar';
+      gameArena.querySelectorAll('.game-card[data-provider]').forEach(card => {
+        const on = card.dataset.provider === activeProv;
+        card.classList.toggle('active', on);
+        const tag = card.querySelector('.gc-tag');
+        if (tag) tag.textContent = on ? 'CONNECTED' : 'TRADE NOW';
+      });
+    }
     $('walletSiteTag').textContent = (g.site === 'dkwin' || g.provider === 'dkwin') ? 'DK WIN' : 'HGNICE';
     $('gameResultPill').textContent = gameShort;
     $('switchMarketBtn').textContent = 'Market: ' + (g.provider === 'tb902' ? 'WinGo 902' : 'WinGo 30s');
