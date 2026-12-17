@@ -764,12 +764,13 @@
     $('stopBtn').disabled = !running;
     $('stopReasonLine').textContent = !running && s.stopReason ? 'Last stop: ' + ({
       manual: 'stopped by you', stop_loss: 'stop loss reached', take_profit: 'stop profit reached',
+      one_shot: 'single direct trade placed — auto bot off',
       insufficient_balance: 'insufficient game wallet balance', login_failed: 'login failed',
       session_expired: 'site session expired — website e abar login koro'
     }[s.stopReason] || s.stopReason) : (running ? (isAv
       ? 'Aviator Smart Trade · ' + AV_RISK[avSettingsRisk].label + ' risk (dynamic cashout under ' + AV_RISK[avSettingsRisk].cap.toFixed(2) + 'x) · ৳' + Number(s.settings.avAmount || 10) + ' every round · engine enforces SL/TP'
       : (stratRaw === 'ai'
-        ? 'AI trade · Gemini reads the draws, balance and risk limits each round · engine enforces SL/TP · ' + gameShort
+        ? 'AI trade · Gemini reads the draws, balance and risk limits, skips weak rounds · engine enforces SL/TP · ' + gameShort
         : (stratRaw === 'random'
           ? 'One bet per round · fully random side every round (no zigzag guard) · double stake 1x → 2x → 4x → 8x → 16x → 32x → 64x · ' + gameShort
           : 'One bet per round · follow last result · double stake 1x → 2x → 4x → 8x → 16x → zigzag guard (trend confirm or 5 min) → 32x → 64x · ' + gameShort))) : '');

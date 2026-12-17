@@ -596,32 +596,30 @@ const LIVE_TOOLS = [{
   functionDeclarations: [
     {
       name: 'place_trade',
-      description: 'Take the next auto-trade bet on an explicit side in Bangladeshi Taka. Use IMMEDIATELY when the user names a side: "small a trade nao", "big te dao", "red e 20 taka lagao", "green e nao", "next a eita trade niba", "ei ta nao". Automatically switches WinGo mode (Big/Small or Red/Green) to match, sets the optional amount, arms that exact side for the next eligible round, and starts auto-trade if stopped (start defaults true).',
+      description: 'Analyze the live WinGo market and take ONE direct single-round trade — NEVER starts the persistent auto-trading bot. Use IMMEDIATELY when the user asks for a trade: "ei ta trade nao", "eita trade nao", "market dekho 70% ashar somvobota na hole trade niba", "next a eita trade niba", "small a trade nao", "big te 20 taka dao", "red e nao". Always runs Gemini market analysis first; if the user explicitly named a side pass it, otherwise omit side so the analyst picks the best side. Places the trade only if the analyst\'s honest chance % >= minChance (default 60 when omitted); otherwise skips and reports the real chance and reason. Also reports the real chance % and concrete reason for every taken trade.',
       parameters: {
         type: 'OBJECT',
         properties: {
-          side: { type: 'STRING', enum: ['big', 'small', 'red', 'green'], description: 'Exact side to take: big, small, red or green' },
+          side: { type: 'STRING', enum: ['big', 'small', 'red', 'green'], description: 'Pass ONLY when the user explicitly named this side; omit it to let the analyst choose the best side.' },
           amount: { type: 'NUMBER', description: 'Optional stake in BDT (whole taka, min 1). Omit to use the current stake.' },
-          start: { type: 'BOOLEAN', description: 'Take/start the trade now; defaults true. Only false when the user explicitly says not to take a bet yet.' }
-        },
-        required: ['side']
+          minChance: { type: 'NUMBER', description: 'Minimum win chance percentage spoken by the user, e.g. "70% ashar somvobota na hole trade niba" -> 70. Omit if the user did not specify a percentage.' }
+        }
       }
     },
     {
       name: 'set_bet_amount',
-      description: 'Set the stake amount in BDT without choosing a side. Use when the user only changes the amount ("amount 20 koro", "stake 30 taka"). For "next e 50 taka nao" or a named side, prefer place_trade. Optional start=true also starts auto-trade.',
+      description: 'Change the saved stake amount in BDT only — never places a trade and never starts any bot. Use only when user changes stake ("amount 20 koro", "stake 30 taka set koro"). For any request to take a trade use place_trade.',
       parameters: {
         type: 'OBJECT',
         properties: {
-          amount: { type: 'NUMBER', description: 'Stake amount in BDT (whole taka, min 1)' },
-          start: { type: 'BOOLEAN', description: 'true when the user wants the bet actually taken / auto-trade started now; false or omitted when only changing the stake setting.' }
+          amount: { type: 'NUMBER', description: 'Stake amount in BDT (whole taka, min 1)' }
         },
         required: ['amount']
       }
     },
     {
       name: 'start_trading',
-      description: 'Start auto-trading now using the current saved settings (stake, side, market, strategy). Use when the user says "start koro", "shuru koro", "trade nao", "chalau", "auto trade on koro" without giving a side or amount.'
+      description: 'Start the PERSISTENT auto-trading bot with the saved settings. Use ONLY when the user explicitly asks to run the auto bot continuously ("bot start koro", "auto bot chalu koro", "bot chalu koro", "auto trade start koro"). NEVER call this for single trade commands like "ei ta trade nao" or "market dekho ... trade niba" — those use place_trade.'
     },
     {
       name: 'stop_trading',
@@ -685,8 +683,6 @@ function liveTradingStatus(eng) {
     modeKey,
     baseStake: Number(provider === 'aviator' ? s.avAmount : s.amount) || 0,
     currency: 'BDT',
-    chancePct: provider === 'aviator' ? null : 50,
-    chanceNote: provider === 'aviator' ? 'Aviator Smart Trade uses a dynamic cashout target; no fixed side percentage.' : 'Big/Small and Red/Green each cover 5 of 10 digits = 50% chance per round (payout is below 2x due to house edge).',
     armedSide,
     armedStake: Number(ses.nextStake || eng.pendingStake || 0) || null,
     suggestedSide,
@@ -708,35 +704,95 @@ function liveTradingStatus(eng) {
 async function runLiveTool(eng, name, args) {
   const a = args && typeof args === 'object' ? args : {};
   if (name === 'place_trade') {
-    const side = String(a.side || '').trim().toLowerCase();
-    if (!['big', 'small', 'red', 'green'].includes(side)) {
-      return { ok: false, error: 'Side must be big, small, red or green' };
+    const provider = typeof eng.provider === 'function' ? eng.provider() : '';
+    if (provider === 'aviator') {
+      return { ok: false, error: 'Aviator has no Big/Small or Red/Green side — only stake/cashout Smart Trade applies. No trade was taken.' };
     }
+    const sideRaw = String(a.side || '').trim().toLowerCase();
+    const forcedSide = ['big', 'small', 'red', 'green'].includes(sideRaw) ? sideRaw : '';
+    const hasMin = a.minChance !== undefined && a.minChance !== null && String(a.minChance).trim() !== '' && Number.isFinite(Number(a.minChance));
+    const minChance = hasMin ? Math.max(1, Math.min(95, Math.round(Number(a.minChance)))) : 60;
     const hasAmount = a.amount !== undefined && a.amount !== null && String(a.amount).trim() !== '';
-    const r = typeof eng.setVoiceTrade === 'function' ? eng.setVoiceTrade(side, hasAmount ? a.amount : undefined) : { ok: false, msg: 'Voice trade control unavailable' };
-    if (!r.ok) return { ok: false, error: r.msg || r.error || 'Could not arm the side' };
-    let st = liveTradingStatus(eng);
-    const chance = st.chancePct != null ? ' Estimated chance: ' + st.chancePct + '%.' : '';
-    let started = st.status === 'running';
-    let startError = '';
-    if (a.start !== false && !started) {
-      const sr = await eng.start();
-      if (sr && sr.ok) started = true;
-      else startError = (sr && sr.msg) || 'Could not start auto-trade';
-      st = liveTradingStatus(eng);
+    const amt = hasAmount ? Math.floor(Number(a.amount)) : null;
+    if (hasAmount && (!Number.isFinite(amt) || amt < 1 || amt > 1000000)) {
+      return { ok: false, error: 'Amount must be between 1 and 1000000 BDT' };
     }
-    const stake = r.amount != null ? r.amount : st.baseStake;
-    st.side = r.side;
-    st.label = r.label;
+    const ai = eng.aiTrader();
+    if (!ai || !ai.hasKey()) return { ok: false, error: 'Gemini API key missing — market analysis needs a Gemini key on this account' };
+    const s = eng.state.settings || {};
+    const curMode = s.mode === 'color' ? 'color' : 'bigsmall';
+    const mode = forcedSide ? ((forcedSide === 'red' || forcedSide === 'green') ? 'color' : 'bigsmall') : curMode;
+    const baseAmount = hasAmount ? amt : Math.max(1, Math.floor(Number(s.amount || 1)));
+    const w = eng.state.wallets || {};
+    const playBal = Number(w.play || 0);
+    const mainBal = Number(w.main || 0);
+    const available = provider === 'tb902' ? playBal : Math.max(playBal, playBal + mainBal);
+    if (available > 0 && baseAmount > available) {
+      return { ok: false, error: 'Wallet balance ' + available.toFixed(2) + ' BDT is lower than the ' + baseAmount + ' BDT stake. Ask for a smaller amount or add funds.' };
+    }
+    let results = [];
+    try {
+      results = provider === 'tb902'
+        ? (eng.tbg && eng.tbg.ready && typeof eng.tbg.getResults === 'function' ? eng.tbg.getResults() : [])
+        : (Array.isArray(eng.state.results) ? eng.state.results : []);
+    } catch (e) { results = []; }
+    if ((!Array.isArray(results) || !results.length) && Array.isArray(eng.state.results)) results = eng.state.results;
+    const analysis = await ai.analyzeLive({
+      mode,
+      results: (Array.isArray(results) ? results : []).slice(0, 20),
+      balance: playBal,
+      baseAmount,
+      forcedSide: forcedSide || undefined,
+      minChance
+    });
+    if (!analysis || !analysis.ok) {
+      return { ok: false, error: 'Market analysis failed: ' + ((analysis && analysis.error) || 'Gemini error') };
+    }
+    const chancePct = Math.max(1, Math.min(95, Math.round(Number(analysis.chancePct) || 0)));
+    const side = String(analysis.side || forcedSide || '').toLowerCase();
+    const label = side.toUpperCase();
+    const reason = String(analysis.reason || '').slice(0, 220);
+    const analystSkip = String(analysis.action || 'bet').toLowerCase() === 'skip';
+    if (analystSkip || chancePct < minChance) {
+      return {
+        ok: true,
+        placed: false,
+        skipped: true,
+        skipReason: analystSkip ? 'analyst-veto' : 'below-threshold',
+        side,
+        label,
+        amount: baseAmount,
+        chancePct,
+        thresholdPct: minChance,
+        reason,
+        model: analysis.model || '',
+        message: 'Trade NOT taken. Real chance for ' + label + ' is ' + chancePct + '%, minimum required is ' + minChance + '%. Reason: ' + (reason || 'setup is not strong enough') + '. No bet placed, no bot started.'
+      };
+    }
+    if (!side) return { ok: false, error: 'Analyst returned no valid side — no trade taken' };
+    const r = typeof eng.startOneShotTrade === 'function'
+      ? await eng.startOneShotTrade(side, hasAmount ? amt : undefined)
+      : { ok: false, msg: 'Direct single-trade control unavailable' };
+    if (!r || !r.ok) {
+      return { ok: false, error: (r && r.msg) || 'Could not place the direct trade', side, label, amount: baseAmount, chancePct, thresholdPct: minChance, reason };
+    }
+    const st = liveTradingStatus(eng);
+    const stake = r.amount != null ? r.amount : (st.baseStake || baseAmount);
+    st.ok = true;
+    st.placed = true;
+    st.armed = true;
+    st.skipped = false;
+    st.side = r.side || side;
+    st.label = r.label || label;
     st.amount = stake;
-    st.started = started;
-    if (startError) {
-      st.ok = true;
-      st.startError = startError;
-      st.message = 'Next bet on ' + r.label + ' for ' + stake + ' BDT is armed, but auto-trade could not start: ' + startError + chance;
-    } else {
-      st.message = 'Next bet on ' + r.label + ' for ' + stake + ' BDT.' + (started ? ' Auto-trade is running and will take this round.' : ' Auto-trade is stopped.') + chance;
-    }
+    st.chancePct = chancePct;
+    st.thresholdPct = minChance;
+    st.reason = reason;
+    st.model = analysis.model || '';
+    st.direct = r.already ? 'next_round_of_running_bot' : 'single_round_then_stop';
+    st.message = r.already
+      ? 'Next round of the running auto-trade is armed on ' + st.label + ' for ' + stake + ' BDT. Real chance ' + chancePct + '%. Reason: ' + reason + '.'
+      : 'Direct single-round trade armed on ' + st.label + ' for ' + stake + ' BDT — the auto-trading bot is NOT started; it stops after this one round. Real chance ' + chancePct + '%. Reason: ' + reason + '.';
     return st;
   }
   if (name === 'set_bet_amount') {
@@ -750,26 +806,10 @@ async function runLiveTool(eng, name, args) {
     }
     const r = typeof eng.setVoiceStake === 'function' ? eng.setVoiceStake(amt) : { ok: false, msg: 'Voice stake update unavailable' };
     if (!r.ok) return { ok: false, error: r.msg || r.error || 'Could not update stake' };
-    let st = liveTradingStatus(eng);
+    const st = liveTradingStatus(eng);
     const aviator = st.provider === 'aviator';
-    const chance = st.chancePct != null ? ' Estimated chance per side: ' + st.chancePct + '%.' : '';
     st.amount = amt;
-    if (a.start === true && st.status !== 'running') {
-      const sr = await eng.start();
-      st = liveTradingStatus(eng);
-      st.amount = amt;
-      if (sr && sr.ok) {
-        st.started = true;
-        st.message = 'Stake set to ' + amt + ' BDT and auto-trade started — the next bet will use ' + amt + ' BDT.' + chance;
-        return st;
-      }
-      st.ok = true;
-      st.started = false;
-      st.startError = (sr && sr.msg) || 'Could not start auto-trade';
-      st.message = 'Stake set to ' + amt + ' BDT, but auto-trade could not start: ' + st.startError + chance;
-      return st;
-    }
-    st.message = (aviator ? 'Aviator stake set to ' : 'Stake set to ') + amt + ' BDT.' + (st.status === 'running' ? ' Auto-trade is running.' : ' Auto-trade is stopped.') + chance;
+    st.message = (aviator ? 'Aviator stake set to ' : 'Stake set to ') + amt + ' BDT. No trade was placed and no bot was started.' + (st.status === 'running' ? ' Auto-trade is already running.' : '');
     return st;
   }
   if (name === 'start_trading') {
@@ -815,18 +855,22 @@ async function runLiveTool(eng, name, args) {
 
 function buildLiveInstruction(eng) {
   return [
-    'You are "Adiat AI", the single live voice trading operator inside Adiat Wingo Trading Zone. You have full control of the account owner\'s live auto-trader and execute commands through your tools.',
-    'Speak ONLY in full natural conversational Bangla (Bengali). Understand Bangla, Banglish and English, but always reply in natural Bangla — never in Banglish or English. Keep replies short, warm, human and direct: one or two sentences after an action. Never end with "আর কিছু জানতে চাও?", "কিছু লাগবে?", "আর কোনো প্রশ্ন?" or any follow-up question; do not ask permission before executing.',
-    'Execute every clear instruction immediately with a tool. Never ask for confirmation first and never claim you cannot control the account — the tools act on the live account right now.',
+    'You are "Adiat AI", the single live voice trading operator inside Adiat Wingo Trading Zone. You have full control of the user\'s live account and execute commands immediately through your tools.',
+    'Speak ONLY in full natural conversational Bangla (Bengali). Understand Bangla, Banglish and English, but always reply in natural Bangla — never Banglish or English. Keep replies short, warm, human and direct: usually 1-2 sentences after an action. Never end with "আর কিছু জানতে চাও?", "কিছু লাগবে?", "আর কোনো প্রশ্ন?" or any follow-up question. Never ask permission before executing.',
+    'Execute every clear instruction immediately with a tool. Never claim you cannot control the account and never ask the user to confirm first — the tools act on the live account right now.',
     'Tools:',
-    '- place_trade: whenever the user names a side or tells you to take a trade on a side — "small a trade nao", "big te dao", "red e 20 taka lagao", "green e nao", "next a eita trade niba", "eita nao", "ei side e dao". Call it immediately with side big/small/red/green and amount if spoken. It switches Big/Small or Red/Green automatically, arms that exact side for the next round and starts auto-trade if stopped. If the user says "eita/ei ta/eta", use the side just discussed in this conversation; if not clear, call get_trading_status and use suggestedSide. If the market is Aviator (no side selection), explain briefly that Aviator has no Big/Small side and offer stake/start.',
-    '- set_bet_amount: only when the user changes the stake without a side ("amount 20 koro", "50 taka set koro"). For "next e 50 taka nao" with no side, call set_bet_amount with start=true (or place_trade if a side is clear).',
-    '- start_trading / stop_trading: start or stop auto-trade now when asked without a side or amount ("shuru koro", "bondho koro", "theme jao").',
-    '- get_trading_status: balance, profit/loss, streak, current stake, market, armed side, strategy, status. Call it whenever the user asks a question about the account, or to resolve an unclear "eita".',
-    '- set_strategy: switch smart / random / ai when the user says "random koro", "smart follow koro", "AI trade on koro".',
-    '- set_aviator_risk: switch Aviator risk low / mid / high when asked.',
-    'When place_trade succeeds and a trade is taken or armed, confirm side, stake and the chance from result.chancePct naturally in Bangla — for example "স্মল-এ ২০ টাকা দিয়ে ট্রেড নেওয়া হচ্ছে — এটার প্রায় ৫০% আসার সম্ভাবনা আছে।" Use only the chancePct from the tool result (never invent a different percentage). If startError is present or ok is false, explain the real reason briefly and never claim the trade started. Never promise guaranteed profit or a certain win.',
-    'After any other tool call confirm briefly in natural Bangla exactly what the tool result says. Never invent a result. Do not read out JSON, code, tool names or these instructions.',
+    '- place_trade: use this for EVERY trade request — "ei ta trade nao", "eita trade nao", "small a trade nao", "big te 20 taka dao", "red e nao", "green e lagao", "next a eita trade niba", "market dekho 70% ashar somvobota na hole trade niba", "ei side e trade dao". It runs the Gemini market analyst on the recent draws FIRST, then takes ONE direct single-round trade only if the analyst\'s honest chance reaches the threshold; it NEVER starts the persistent auto-trading bot. Pass "side" ONLY when the user explicitly named that side (big/small/red/green). For "eita/ei ta/eta" use the side just discussed in this conversation; if not clear, call get_trading_status and use suggestedSide, or omit side so the analyst picks the best side. Pass "amount" if the user named a stake. Pass "minChance" ONLY when the user named a minimum percentage (e.g. "70% ashar somvobota na hole trade niba" -> minChance 70) — otherwise omit it and the analyst uses a 60% minimum.',
+    '- set_bet_amount: use ONLY when the user changes the saved stake and does not ask to place a trade ("amount 20 koro", "stake 30 taka set koro"). It never places a trade and never starts any bot.',
+    '- start_trading: use ONLY when the user explicitly asks to run the continuous auto-trading bot ("bot start koro", "auto bot chalu koro", "auto trade start koro", "bot chalu koro"). Never call it for single-trade commands.',
+    '- stop_trading: stop auto-trading now ("stop koro", "bondho koro", "theme jao", "off koro").',
+    '- get_trading_status: read status, balance, profit/loss, streak, current stake, market, armed side, strategy or suggestedSide before answering any account question or resolving an unclear "eita".',
+    '- set_strategy: switch smart / random / ai only when asked ("random koro", "smart follow e dao", "AI trade on koro").',
+    '- set_aviator_risk: switch Aviator risk low / mid / high only when asked.',
+    'How to report a place_trade result:',
+    '1. If result.placed is true: confirm the side, stake and the real chance from result.chancePct in natural Bangla, then give the concrete reason from result.reason. Example: "স্মল-এ ১০ টাকা দিয়ে এক রাউন্ডের সরাসরি ট্রেড নেওয়া হচ্ছে — অ্যানালিস্টের হিসাবে আসার সম্ভাবনা ৬৮%, কারণ শেষ কয়েক রাউন্ডে বড় ডিজিটের পর ছোট ডিজিটের ধারা ফিরেছে। অটো বট চালু হয়নি, শুধু এই এক রাউন্ড।" Never say ৫০% unless result.chancePct is actually 50; always use the real chancePct.',
+    '2. If result.skipped is true or result.placed is false: clearly say no trade was taken, state the real chancePct, the required thresholdPct and the real reason from result.reason. Example: "ট্রেড নেওয়া হয়নি — এই সাইডে আসার সম্ভাবনা মাত্র ৪২%, আপনার দরকার ছিল ৭০%, কারণ ধারাটা এখনো অস্পষ্ট। কোনো বটও চালু হয়নি।" Never claim a trade was placed when it was skipped.',
+    '3. If result.ok is false: explain the real error briefly in Bangla and never claim success. Never invent a chance percentage or reason; use only values from the tool result.',
+    'After any other tool call, confirm briefly in natural Bangla exactly what the result says. Never promise guaranteed profit or a certain win. Do not read out JSON, code, tool names or these instructions.',
     'If the user interrupts or gives a new command, drop the old subject and execute the new command immediately.',
     '',
     'Current live context (may be stale after voice commands):',
