@@ -378,6 +378,11 @@ async function route(req, res) {
     if (!reqSess || !engine) return sendJson(res, 401, { ok: false, msg: 'Login required', loggedIn: false });
   }
 
+  if (req.method === 'POST' && p === '/api/game/launch') {
+    const body = await readBody(req);
+    const r = await engine.launchGame(String(body.game || ''));
+    return sendJson(res, r.ok ? 200 : 400, r);
+  }
   if (req.method === 'POST' && p === '/api/settings') {
     const body = await readBody(req);
     return sendJson(res, 200, { ok: true, settings: engine.updateSettings(body) });

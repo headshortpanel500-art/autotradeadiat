@@ -513,7 +513,7 @@ input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
   background: rgba(4, 6, 9, 0.72); backdrop-filter: blur(6px);
 }
 .game-pick.hidden { display: none; }
-.game-pick-card { width: 100%; max-width: 560px; padding: 26px 26px 22px; }
+.game-pick-card { width: 100%; max-width: 760px; padding: 26px 26px 22px; }
 .gp-badge {
   display: inline-block; font-family: var(--font-mono); font-size: 9.5px; font-weight: 700; letter-spacing: 0.14em;
   color: var(--emerald-hi); border: 1px solid rgba(16, 185, 129, 0.4); background: rgba(16, 185, 129, 0.1);
@@ -521,7 +521,7 @@ input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
 }
 .gp-title { margin-top: 12px; font-size: 21px; font-weight: 800; color: #ffffff; letter-spacing: -0.01em; }
 .gp-sub { margin-top: 5px; font-size: 12px; color: var(--text-dim); }
-.gp-opts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 18px; }
+.gp-opts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 18px; }
 .gp-opt {
   text-align: left; cursor: pointer; padding: 14px 15px; border-radius: var(--radius-md);
   border: 1px solid var(--glass-border); background: rgba(255, 255, 255, 0.03);
@@ -540,6 +540,37 @@ input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
 
 @media (max-width: 560px) {
   .gp-opts { grid-template-columns: 1fr; }
+}
+
+/* real game thumbnails (scraped site game logos) */
+.gp-thumb {
+  display: block; width: 100%; aspect-ratio: 4 / 3; border-radius: 10px; overflow: hidden;
+  margin-bottom: 7px; border: 1px solid rgba(255, 255, 255, 0.09); background: #08101d;
+}
+.gp-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: center 35%; transition: transform 0.35s ease; }
+.gp-opt:hover .gp-thumb img { transform: scale(1.05); }
+
+/* Aviator real-game overlay */
+.aviator-modal {
+  position: fixed; inset: 0; z-index: 80; display: flex; align-items: stretch; justify-content: center;
+  padding: 14px; background: rgba(2, 4, 8, 0.86); backdrop-filter: blur(6px);
+}
+.aviator-modal.hidden { display: none; }
+.aviator-shell {
+  width: 100%; max-width: 1180px; display: flex; flex-direction: column; overflow: hidden;
+  border-radius: 16px; border: 1px solid var(--glass-border-hi, rgba(255,255,255,0.18));
+  background: #070b12; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+}
+.aviator-bar {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+  padding: 9px 12px; border-bottom: 1px solid rgba(255, 255, 255, 0.09); background: rgba(12, 18, 30, 0.95);
+}
+.aviator-title { font-size: 13px; font-weight: 800; color: #fff; letter-spacing: 0.02em; }
+.aviator-bar-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.aviator-frame { flex: 1 1 auto; width: 100%; min-height: 0; border: 0; background: #0b0f16; }
+@media (max-width: 560px) {
+  .aviator-modal { padding: 0; }
+  .aviator-shell { border-radius: 0; }
 }
 
 .fineprint {

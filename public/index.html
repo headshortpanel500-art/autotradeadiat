@@ -415,6 +415,20 @@
       </div>
     </div>
   </div>
+
+  <!-- real Aviator game overlay (site launch URL) -->
+  <div id="aviatorModal" class="aviator-modal hidden">
+    <div class="aviator-shell">
+      <div class="aviator-bar">
+        <span class="aviator-title">Aviator · Spribe</span>
+        <div class="aviator-bar-actions">
+          <a id="aviatorOpenTab" class="btn btn-ghost btn-sm" href="#" target="_blank" rel="noopener">Open in new tab ↗</a>
+          <button id="aviatorClose" class="btn btn-danger btn-sm" type="button">Close</button>
+        </div>
+      </div>
+      <iframe id="aviatorFrame" class="aviator-frame" src="about:blank" allow="autoplay; fullscreen; clipboard-write" allowfullscreen></iframe>
+    </div>
+  </div>
 </div>
 
 <script src="/app.js"></script>

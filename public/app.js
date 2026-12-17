@@ -108,14 +108,17 @@
     gamePickSite = site;
     gamePickActive = current === 'tb902' ? 'tb902' : (dk ? 'dkwin' : 'ar');
     gamePickCanClose = !!allowClose;
+    const sfx = dk ? 'dk' : 'ar';
     const opts = [
-      { provider: dk ? 'dkwin' : 'ar', name: 'WinGo 30s', site: dk ? 'DK Win' : 'BDT Game', note: 'Classic 30s round · site game wallet · AI + Live Market', tag: 'THIS SITE', off: false },
-      { provider: 'tb902', name: 'WinGo Original 902', site: dk ? 'DK Win · Original' : 'BDT Game · Original', note: 'Green card · 30s · live WSS room · AI + Live Market', tag: 'ORIGINAL', off: false }
+      { provider: dk ? 'dkwin' : 'ar', img: '/games/wingo30s-' + sfx + '.png', name: 'WinGo 30s', site: dk ? 'DK Win' : 'BDT Game', note: 'Classic 30s round · site game wallet · AI + Live Market', tag: 'THIS SITE', off: false },
+      { provider: 'tb902', img: '/games/wingo902-' + sfx + '.png', name: 'WinGo Original 902', site: dk ? 'DK Win · Original' : 'BDT Game · Original', note: 'Green card · 30s · live WSS room · AI + Live Market', tag: 'ORIGINAL', off: false },
+      { provider: 'aviator', img: '/games/aviator-' + sfx + '.png', name: 'Aviator', site: dk ? 'DK Win · Spribe' : 'BDT Game · Spribe', note: 'Real Spribe game · live multiplier · play with site wallet', tag: 'PLAY', off: false }
     ];
     const wrap = $('gpOpts');
     wrap.innerHTML = opts.map(o => {
       const on = o.provider === gamePickActive;
       return '<button type="button" class="gp-opt' + (on ? ' active' : '') + '" data-provider="' + o.provider + '"' + (o.off ? ' disabled' : '') + '>' +
+        '<span class="gp-thumb"><img src="' + o.img + '" alt="' + o.name + '" loading="eager" decoding="async"></span>' +
         '<span class="gp-site">' + o.site + '</span>' +
         '<span class="gp-name">' + o.name + '</span>' +
         '<span class="gp-note">' + o.note + '</span>' +
@@ -131,6 +134,20 @@
     if (!btn || btn.disabled) return;
     const provider = btn.dataset.provider;
     const dk = gamePickSite === 'dkwin';
+    if (provider === 'aviator') {
+      $('gpOpts').querySelectorAll('button').forEach(b => { b.disabled = true; });
+      hint($('gpHint'), 'Opening Aviator…', '');
+      const r = await api('/api/game/launch', { game: 'aviator' });
+      $('gpOpts').querySelectorAll('button').forEach(b => { b.disabled = false; });
+      if (r.json && r.json.ok && r.json.url) {
+        $('gpHint').textContent = '';
+        $('gamePick').classList.add('hidden');
+        openAviator(r.json.url);
+      } else {
+        hint($('gpHint'), (r.json && r.json.msg) || 'Could not launch Aviator', 'bad');
+      }
+      return;
+    }
     const target = provider === 'tb902' ? 'tb902' : (dk ? 'dkwin' : 'ar');
     if (target === gamePickActive) {
       $('gamePick').classList.add('hidden');
@@ -150,6 +167,22 @@
     }
   });
   $('gpClose').addEventListener('click', () => { $('gamePick').classList.add('hidden'); });
+
+  // Real Aviator game (scraped site launch URL) inside a full overlay; fallback link opens a tab
+  function openAviator(url) {
+    const modal = $('aviatorModal');
+    if (!modal) { window.open(url, '_blank', 'noopener'); return; }
+    $('aviatorFrame').src = url;
+    $('aviatorOpenTab').href = url;
+    modal.classList.remove('hidden');
+  }
+  $('aviatorClose').addEventListener('click', () => {
+    $('aviatorModal').classList.add('hidden');
+    $('aviatorFrame').src = 'about:blank';
+  });
+  $('aviatorModal').addEventListener('click', e => {
+    if (e.target === $('aviatorModal')) $('aviatorClose').click();
+  });
   $('switchMarketBtn').addEventListener('click', () => {
     openGamePick(snapSite(state), snapMarket(state), true);
   });
