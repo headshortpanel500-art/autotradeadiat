@@ -117,8 +117,8 @@
       src.buffer = buf;
       src.connect(ctx.destination);
       const now = ctx.currentTime;
-      let at = Math.max(now + 0.05, obj.nextAt || 0);
-      if (at - now > 0.9) at = now + 0.05;
+      // strictly append chunks in order; never pull a queued chunk back over audio already playing
+      const at = Math.max(now + 0.04, Number(obj.nextAt || 0));
       src.start(at);
       obj.nextAt = at + buf.duration;
       // keep mic echo-gated for a short tail after the last buffered chunk
@@ -232,16 +232,10 @@
       if (live !== obj || !obj.ready || !obj.ws || obj.ws.readyState !== 1) return;
       try {
         const ch = ev.inputBuffer.getChannelData(0);
-        // One voice only: while Gemini audio plays, ignore quiet mic frames so the assistant's own
-        // voice from the speaker cannot echo back as a second speaker. A clearly loud voice still
-        // passes through so the user can barge in and interrupt.
+        // Half-duplex while the assistant is talking: drop every mic frame during playback/tail so
+        // speaker output can never echo back and trigger extra voices on speakers or phones.
         const aiSpeaking = (obj.sources && obj.sources.size > 0) || capCtx.currentTime < Number(obj.aiUntil || 0);
-        if (aiSpeaking) {
-          let sum = 0;
-          for (let i = 0; i < ch.length; i += 8) sum += ch[i] * ch[i];
-          const rms = Math.sqrt(sum / Math.ceil(ch.length / 8));
-          if (rms < 0.055) return;
-        }
+        if (aiSpeaking) return;
         const pcm = downsample16k(ch, capCtx.sampleRate);
         if (pcm.length) obj.ws.send(pcm.buffer);
       } catch (e) { /* ignore chunk error */ }
