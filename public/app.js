@@ -95,6 +95,241 @@
     return String(t == null ? '' : t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   }
 
+  // ---------- Gemini Live Talk: mic PCM16 16k -> server proxy -> Gemini Live -> 24k PCM speaker ----------
+  let live = null;
+  function ltLog(text, cls) {
+    const box = $('liveTalkLog');
+    if (!box) return null;
+    const el = document.createElement('div');
+    el.className = 'lt-bubble ' + (cls === 'user' ? 'lt-user' : (cls === 'ai' ? 'lt-ai' : 'lt-status'));
+    el.textContent = text || '';
+    box.appendChild(el);
+    while (box.children.length > 40) box.removeChild(box.firstChild);
+    box.scrollTop = box.scrollHeight;
+    return el;
+  }
+  function setLiveStatus(text) {
+    const el = $('liveTalkState');
+    if (el) el.textContent = text || '';
+  }
+  function downsample16k(input, inRate) {
+    const ratio = Number(inRate || 48000) / 16000;
+    const outLen = Math.max(1, Math.floor(input.length / ratio));
+    const out = new Int16Array(outLen);
+    for (let i = 0; i < outLen; i++) {
+      const start = Math.floor(i * ratio);
+      const end = Math.min(input.length, Math.max(start + 1, Math.floor((i + 1) * ratio)));
+      let sum = 0;
+      for (let j = start; j < end; j++) sum += input[j];
+      const s = Math.max(-1, Math.min(1, sum / Math.max(1, end - start)));
+      out[i] = s < 0 ? Math.round(s * 32768) : Math.round(s * 32767);
+    }
+    return out;
+  }
+  function stopLivePlayback(obj) {
+    if (!obj) return;
+    try { obj.sources.forEach(src => { try { src.stop(); } catch (e) { /* ignore */ } }); } catch (e) { /* ignore */ }
+    try { obj.sources.clear(); } catch (e) { /* ignore */ }
+    obj.nextAt = 0;
+  }
+  function playLivePcm(obj, b64) {
+    if (!obj || !obj.playCtx || !b64) return;
+    let bin;
+    try { bin = atob(b64); } catch (e) { return; }
+    const len = bin.length;
+    if (len < 2) return;
+    const bytes = new Uint8Array(len);
+    for (let i = 0; i < len; i++) bytes[i] = bin.charCodeAt(i);
+    const dv = new DataView(bytes.buffer);
+    const n = Math.floor(len / 2);
+    const f32 = new Float32Array(n);
+    for (let i = 0; i < n; i++) f32[i] = dv.getInt16(i * 2, true) / 32768;
+    try {
+      if (obj.playCtx.state === 'suspended') obj.playCtx.resume().catch(() => {});
+      const buf = obj.playCtx.createBuffer(1, n, 24000);
+      buf.copyToChannel(f32, 0);
+      const src = obj.playCtx.createBufferSource();
+      src.buffer = buf;
+      src.connect(obj.playCtx.destination);
+      const at = Math.max(obj.playCtx.currentTime + 0.03, obj.nextAt || 0);
+      src.start(at);
+      obj.nextAt = at + buf.duration;
+      obj.sources.add(src);
+      src.onended = () => { try { obj.sources.delete(src); } catch (e) { /* ignore */ } };
+    } catch (e) { /* ignore audio errors */ }
+  }
+  function handleLiveMessage(obj, data) {
+    if (typeof data !== 'string') {
+      try { data = new TextDecoder().decode(data); } catch (e) { return; }
+    }
+    let msg = null;
+    try { msg = JSON.parse(data); } catch (e) { return; }
+    if (!msg || typeof msg !== 'object') return;
+    if (msg.type === 'status') {
+      if (msg.msg) { setLiveStatus(msg.state === 'closed' ? msg.msg : msg.msg); ltLog(msg.msg, 'status'); }
+      return;
+    }
+    if (msg.type === 'error') {
+      setLiveStatus(msg.msg || 'Live voice error');
+      ltLog(msg.msg || 'Live voice error', 'status');
+      return;
+    }
+    if (msg.setupComplete) {
+      obj.ready = true;
+      setLiveStatus('Live · Bangla te kotha bolo');
+      ltLog('Live Talk ready — ekhon Bangla te kotha bolo.', 'status');
+      return;
+    }
+    if (msg.error) {
+      const em = msg.error.message || JSON.stringify(msg.error);
+      setLiveStatus('Gemini Live error');
+      ltLog('Gemini Live error: ' + em, 'status');
+      return;
+    }
+    const sc = msg.serverContent;
+    if (!sc) return;
+    if (sc.interrupted) {
+      stopLivePlayback(obj);
+      obj.curAiEl = null;
+    }
+    if (sc.inputTranscription && sc.inputTranscription.text) {
+      if (!obj.curUserEl) obj.curUserEl = ltLog('', 'user');
+      if (obj.curUserEl) obj.curUserEl.textContent += sc.inputTranscription.text;
+    }
+    if (sc.outputTranscription && sc.outputTranscription.text) {
+      if (!obj.curAiEl) obj.curAiEl = ltLog('', 'ai');
+      if (obj.curAiEl) obj.curAiEl.textContent += sc.outputTranscription.text;
+    }
+    const parts = sc.modelTurn && sc.modelTurn.parts;
+    if (Array.isArray(parts)) {
+      for (const part of parts) {
+        if (part.text) {
+          if (!obj.curAiEl) obj.curAiEl = ltLog('', 'ai');
+          if (obj.curAiEl) obj.curAiEl.textContent += part.text;
+        }
+        if (part.inlineData && part.inlineData.data && /audio\/pcm/i.test(String(part.inlineData.mimeType || ''))) {
+          playLivePcm(obj, part.inlineData.data);
+        }
+      }
+    }
+    if (sc.turnComplete) {
+      obj.curUserEl = null;
+      obj.curAiEl = null;
+    }
+  }
+  async function startLiveCapture(obj) {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('mic not supported in this browser');
+    const stream = await navigator.mediaDevices.getUserMedia({
+      audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+    });
+    if (live !== obj) { try { stream.getTracks().forEach(t => t.stop()); } catch (e) { /* ignore */ } return; }
+    obj.stream = stream;
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    const capCtx = new AudioCtx();
+    obj.capCtx = capCtx;
+    if (capCtx.state === 'suspended') capCtx.resume().catch(() => {});
+    const srcNode = capCtx.createMediaStreamSource(stream);
+    const proc = capCtx.createScriptProcessor(2048, 1, 1);
+    const mute = capCtx.createGain();
+    mute.gain.value = 0;
+    obj.srcNode = srcNode;
+    obj.proc = proc;
+    proc.onaudioprocess = ev => {
+      if (live !== obj || !obj.ready || !obj.ws || obj.ws.readyState !== 1) return;
+      try {
+        const ch = ev.inputBuffer.getChannelData(0);
+        const pcm = downsample16k(ch, capCtx.sampleRate);
+        if (pcm.length) obj.ws.send(pcm.buffer);
+      } catch (e) { /* ignore chunk error */ }
+    };
+    srcNode.connect(proc);
+    proc.connect(mute);
+    mute.connect(capCtx.destination);
+  }
+  function cleanupLive(obj) {
+    if (!obj) return;
+    if (live === obj) live = null;
+    stopLivePlayback(obj);
+    try { obj.proc && (obj.proc.onaudioprocess = null); obj.proc && obj.proc.disconnect(); } catch (e) { /* ignore */ }
+    try { obj.srcNode && obj.srcNode.disconnect(); } catch (e) { /* ignore */ }
+    try { obj.stream && obj.stream.getTracks().forEach(t => { try { t.stop(); } catch (e) { /* ignore */ } }); } catch (e) { /* ignore */ }
+    try { obj.capCtx && obj.capCtx.close(); } catch (e) { /* ignore */ }
+    try { obj.playCtx && obj.playCtx.close(); } catch (e) { /* ignore */ }
+    const btn = $('liveTalkBtn');
+    if (btn) { btn.textContent = 'Start Live Talk'; btn.classList.remove('on'); }
+    setLiveStatus('mic off · natural Bangla voice chat');
+  }
+  function stopLiveTalk() {
+    if (!live) return;
+    const obj = live;
+    cleanupLive(obj);
+    try { obj.ws && obj.ws.close(); } catch (e) { /* ignore */ }
+  }
+  function startLiveTalk() {
+    if (live) { stopLiveTalk(); return; }
+    if (!('WebSocket' in window)) { setLiveStatus('WebSocket not supported'); ltLog('ei browser e Live Talk cholbe na.', 'status'); return; }
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    let playCtx = null;
+    try { playCtx = new AudioCtx(); if (playCtx.state === 'suspended') playCtx.resume().catch(() => {}); } catch (e) { /* ignore */ }
+    const tok = authToken();
+    const proto = location.protocol === 'https:' ? 'wss://' : 'ws://';
+    let ws;
+    try {
+      ws = new WebSocket(proto + location.host + '/api/live/voice?token=' + encodeURIComponent(tok));
+    } catch (e) {
+      try { if (playCtx) playCtx.close(); } catch (x) { /* ignore */ }
+      setLiveStatus('Could not open Live Talk');
+      return;
+    }
+    ws.binaryType = 'arraybuffer';
+    const obj = {
+      ws, playCtx, sources: new Set(), nextAt: 0, ready: false,
+      stream: null, capCtx: null, proc: null, srcNode: null, curUserEl: null, curAiEl: null
+    };
+    live = obj;
+    const btn = $('liveTalkBtn');
+    if (btn) { btn.textContent = 'Stop Live Talk'; btn.classList.add('on'); }
+    setLiveStatus('Connecting to Gemini Live…');
+    ltLog('Live Talk connecting…', 'status');
+    ws.onopen = async () => {
+      if (live !== obj) return;
+      setLiveStatus('Connected · mic starting…');
+      try {
+        await startLiveCapture(obj);
+      } catch (e) {
+        ltLog('Mic off: ' + (e && e.message ? e.message : e) + ' — nicher box e text likhe o kotha bolte paro.', 'status');
+        setLiveStatus('Mic off · text chat ready');
+      }
+    };
+    ws.onmessage = ev => { if (live === obj) handleLiveMessage(obj, ev.data); };
+    ws.onerror = () => {
+      if (live !== obj) return;
+      ltLog('Live Talk connection error.', 'status');
+      setLiveStatus('Connection error');
+    };
+    ws.onclose = ev => {
+      if (live !== obj) return;
+      ltLog('Live Talk closed' + (ev && ev.code ? ' (' + ev.code + ')' : '') + '.', 'status');
+      cleanupLive(obj);
+    };
+  }
+  function sendLiveText() {
+    const inp = $('liveTalkText');
+    const text = String((inp && inp.value) || '').trim();
+    if (!text) return;
+    if (!live || !live.ws || live.ws.readyState !== 1) {
+      ltLog('Age Start Live Talk press koro, tarpor text pathao.', 'status');
+      return;
+    }
+    if (!live.ready) {
+      ltLog('Gemini handshake ses hoyni, ektu wait koro.', 'status');
+      return;
+    }
+    try { live.ws.send(JSON.stringify({ type: 'text', text })); } catch (e) { return; }
+    ltLog(text, 'user');
+    inp.value = '';
+  }
+
   // ---------- login ----------
   $('loginBtn').addEventListener('click', doLogin);
   $('loginPassword').addEventListener('keydown', e => { if (e.key === 'Enter') doLogin(); });
@@ -259,7 +494,10 @@
     settingsDirty = false;
     lastSessionId = null;
     lastVoiceSeq = null;
+    if (live) stopLiveTalk();
     if (typeof speechSynthesis !== 'undefined') { try { speechSynthesis.cancel(); } catch (e) { /* ignore */ } }
+    $('liveTalkLog').innerHTML = '';
+    setLiveStatus('mic off · natural Bangla voice chat');
     $('loginPhone').value = '';
     $('loginPassword').value = '';
     $('loginError').textContent = '';
@@ -313,6 +551,11 @@
       pushSettings();
     }
     speakText('Live voice ready. Ami Gemini, ekhon protiti AI trade er age ar pore Banglish e kotha bolbo.', true);
+  });
+  $('liveTalkBtn').addEventListener('click', startLiveTalk);
+  $('liveTalkSend').addEventListener('click', sendLiveText);
+  $('liveTalkText').addEventListener('keydown', e => {
+    if (e.key === 'Enter') { e.preventDefault(); sendLiveText(); }
   });
   $('cfgProvider').addEventListener('change', () => { settingsDirty = true; pushSettings(); });
   const AV_RISK = {
@@ -472,6 +715,9 @@
     const ai = s.ai || {};
     $('aiKeyState').textContent = ai.hasKey ? ('saved · ' + (ai.model || 'gemini')) : 'not saved';
     $('aiVoiceState').textContent = s.settings.aiVoice !== false ? 'on · Gemini speaks before & after each trade' : 'off · voice muted';
+    const showTalk = !isAv && String(s.settings.strategy || '') === 'ai';
+    $('liveTalkWrap').classList.toggle('hidden', !showTalk);
+    if (!showTalk && live) stopLiveTalk();
     // speak each newly pushed Gemini voice line exactly once (first snapshot only records seq)
     const v = ai.voice || {};
     const vSeq = Number(v.seq || 0);

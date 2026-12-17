@@ -342,6 +342,15 @@
               <button type="button" id="cfgVoiceTest" class="voice-test">Test voice</button>
             </div>
           </div>
+          <div class="field span2 wg-field live-talk" id="liveTalkWrap">
+            <span class="field-label">Live Talk with Gemini <span class="field-hint" id="liveTalkState">mic off · natural Bangla voice chat</span></span>
+            <div class="live-talk-row">
+              <button type="button" id="liveTalkBtn" class="voice-test live-talk-btn">Start Live Talk</button>
+              <input id="liveTalkText" type="text" placeholder="Bangla ba Banglish e likhe o pathao..." autocomplete="off">
+              <button type="button" id="liveTalkSend" class="voice-test">Send</button>
+            </div>
+            <div class="live-talk-log" id="liveTalkLog"></div>
+          </div>
           <label class="field wg-field">
             <span class="field-label">Base Stake (৳)</span>
             <input id="cfgAmount" type="number" min="1" step="1" value="1">

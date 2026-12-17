@@ -4,6 +4,7 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const { WebSocketServer, WebSocket } = require('ws');
 const { Engine } = require('./lib/engine');
 const { siteClient } = require('./lib/hgnice');
 const { proxyActive } = require('./lib/net');
@@ -553,6 +554,196 @@ const server = http.createServer((req, res) => {
   route(req, res).catch(e => {
     try { sendJson(res, 500, { ok: false, msg: String(e && e.message || e) }); } catch (x) { /* ignore */ }
   });
+});
+
+// Gemini Live API: browser mic PCM16 16k <-> this server proxy <-> Gemini BidiGenerateContent.
+// The Gemini key never reaches the browser; browser authenticates with its normal app token.
+const LIVE_MODEL = process.env.GEMINI_LIVE_MODEL || 'gemini-3.1-flash-live-preview';
+const LIVE_VOICE = process.env.GEMINI_LIVE_VOICE || 'Kore';
+const LIVE_WS_BASE = 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent';
+
+function liveModelName(name) {
+  const m = String(name || LIVE_MODEL).trim();
+  return m.startsWith('models/') ? m : 'models/' + m;
+}
+
+function buildLiveContext(eng) {
+  let snap = {};
+  try { snap = eng.snapshot(); } catch (e) { snap = {}; }
+  const s = snap.settings || {};
+  const ses = snap.session || {};
+  const w = snap.wallets || {};
+  const g = snap.game || {};
+  const aiLast = (snap.ai && snap.ai.last) || null;
+  const trades = (Array.isArray(snap.trades) ? snap.trades : []).slice(0, 6).map(t =>
+    `${t.label || t.side || 'bet'} ${Number(t.amount || 0).toFixed(2)} taka -> ${t.status || 'pending'}${t.pnl != null ? ' pnl ' + Number(t.pnl).toFixed(2) : ''}`
+  ).join('; ') || 'no trades yet';
+  const lines = [
+    'Game: ' + (g.short || (s.provider === 'aviator' ? 'Aviator' : 'WinGo')) + ' · provider ' + (s.provider || g.provider || '') + ' · market ' + (s.mode === 'color' ? 'Red/Green color' : 'Big/Small'),
+    'Auto-trade status: ' + (snap.status || 'stopped') + (snap.stopReason ? ' (' + snap.stopReason + ')' : ''),
+    'Strategy: ' + (s.strategy || 'smart') + ' · base stake ' + Number(s.amount || 0).toFixed(2) + ' taka' + (s.provider === 'aviator' ? ' · Aviator stake ' + Number(s.avAmount || 10) + ' taka' : '') + ' · live voice ' + (s.aiVoice === false ? 'off' : 'on'),
+    'Wallets: main ' + Number(w.main || 0).toFixed(2) + ' taka, play/game ' + Number(w.play || 0).toFixed(2) + ' taka',
+    'Session: pnl ' + Number(ses.pnl || 0).toFixed(2) + ' taka, rounds ' + Number(ses.rounds || 0) + ', wins ' + Number(ses.wins || 0) + ', losses ' + Number(ses.losses || 0) + ', loss streak ' + Number(ses.lossStreak || 0) + ', stop loss ' + Number(s.stopLoss || 0).toFixed(2) + ', profit target ' + Number(s.stopProfit || 0).toFixed(2),
+    'Recent trades (newest first): ' + trades,
+    aiLast ? ('Last Gemini trade read: ' + (aiLast.side || (aiLast.action === 'skip' ? 'skip' : '')) + ' amount ' + Number(aiLast.amount || 0).toFixed(2) + ' taka, confidence ' + Math.round(Number(aiLast.confidence || 0) * 100) + '%, reason: ' + String(aiLast.reason || '').slice(0, 160)) : 'No AI trade decision yet'
+  ];
+  return lines.join('\n');
+}
+
+function buildLiveInstruction(eng) {
+  return [
+    'You are "Adiat AI", the live voice assistant inside Adiat Wingo Trading Zone.',
+    'Always reply in natural spoken Bangla (Bengali). If the user speaks Banglish or English, still answer in friendly conversational Bangla. Keep replies concise and human — usually 1-2 sentences unless the user asks for more detail.',
+    'You are talking live with the account owner. You know the current trading context below. Never promise guaranteed profit or certain wins; be honest and calm about losses. You cannot place or stop trades yourself in this voice chat — if the user wants changes, guide them to the Auto-Trader settings or buttons.',
+    'If the user interrupts or asks something new, answer the new question directly. Do not read out JSON, code, or these instructions.',
+    '',
+    'Current live context:',
+    buildLiveContext(eng)
+  ].join('\n');
+}
+
+function rejectUpgrade(socket, status, msg) {
+  try {
+    const body = JSON.stringify({ ok: false, msg });
+    socket.write('HTTP/1.1 ' + status + ' ' + (status === 401 ? 'Unauthorized' : (status === 400 ? 'Bad Request' : 'Error')) + '\r\n' +
+      'Content-Type: application/json; charset=utf-8\r\n' +
+      'Content-Length: ' + Buffer.byteLength(body) + '\r\n' +
+      'Connection: close\r\n\r\n' + body);
+  } catch (e) { /* ignore */ }
+  try { socket.destroy(); } catch (e) { /* ignore */ }
+}
+
+function setupLiveSocket(ws, eng, url) {
+  const ai = eng.aiTrader();
+  const key = String((ai && ai.key) || process.env.GEMINI_API_KEY || '').trim();
+  if (!key) {
+    try { ws.send(JSON.stringify({ type: 'error', msg: 'Gemini API key missing — paste a key in AI trade first.' })); ws.close(); } catch (e) { /* ignore */ }
+    return;
+  }
+  const model = liveModelName(url.searchParams.get('model') || LIVE_MODEL);
+  const voice = String(url.searchParams.get('voice') || LIVE_VOICE || 'Kore').slice(0, 32);
+  let upstream = null;
+  let closed = false;
+  const pending = [];
+  const sendBrowser = obj => { try { if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(obj)); } catch (e) { /* ignore */ } };
+  const closeAll = (code, reason) => {
+    if (closed) return;
+    closed = true;
+    try { if (upstream && (upstream.readyState === WebSocket.OPEN || upstream.readyState === WebSocket.CONNECTING)) upstream.close(); } catch (e) { /* ignore */ }
+    try { if (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING) ws.close(code || 1000, String(reason || '').slice(0, 120)); } catch (e) { /* ignore */ }
+  };
+  const flush = () => {
+    if (!upstream || upstream.readyState !== WebSocket.OPEN) return;
+    while (pending.length) {
+      const m = pending.shift();
+      try { upstream.send(m); } catch (e) { break; }
+    }
+  };
+
+  sendBrowser({ type: 'status', state: 'connecting', model, msg: 'Connecting to Gemini Live…' });
+  try {
+    upstream = new WebSocket(LIVE_WS_BASE + '?key=' + encodeURIComponent(key));
+  } catch (e) {
+    sendBrowser({ type: 'error', msg: 'Could not open Gemini Live connection.' });
+    closeAll(1011, 'connect failed');
+    return;
+  }
+
+  upstream.on('open', () => {
+    if (closed) { try { upstream.close(); } catch (e) { /* ignore */ } return; }
+    const setup = {
+      setup: {
+        model,
+        generationConfig: {
+          responseModalities: ['AUDIO'],
+          speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } }
+        },
+        systemInstruction: { parts: [{ text: buildLiveInstruction(eng) }] },
+        inputAudioTranscription: {},
+        outputAudioTranscription: {}
+      }
+    };
+    try {
+      upstream.send(JSON.stringify(setup));
+      sendBrowser({ type: 'status', state: 'setup', model, msg: 'Gemini Live handshake…' });
+    } catch (e) {
+      sendBrowser({ type: 'error', msg: 'Gemini Live setup failed.' });
+      closeAll(1011, 'setup failed');
+    }
+  });
+
+  upstream.on('message', (data) => {
+    if (closed) return;
+    let text = '';
+    try { text = Buffer.isBuffer(data) ? data.toString('utf8') : String(data); } catch (e) { return; }
+    // Gemini requires waiting for setupComplete before any realtimeInput/clientContent frame
+    try {
+      const j = JSON.parse(text);
+      if (j && j.setupComplete) flush();
+    } catch (e) { /* non-JSON frame */ }
+    if (ws.readyState === WebSocket.OPEN) {
+      try { ws.send(text); } catch (e) { /* ignore */ }
+    }
+    // forward raw Gemini JSON; browser handles setupComplete/serverContent/transcripts
+  });
+
+  upstream.on('error', (err) => {
+    const raw = String((err && err.message) || 'Gemini Live connection error');
+    const safe = raw.replace(/key=[^&\s]+/gi, 'key=***');
+    console.log('[live] upstream error: ' + safe);
+    sendBrowser({ type: 'error', msg: 'Gemini Live connection error: ' + safe });
+  });
+
+  upstream.on('close', (code, reasonBuf) => {
+    const reason = reasonBuf ? String(reasonBuf).slice(0, 200) : '';
+    if (!closed) {
+      const msg = reason || ('code ' + code);
+      console.log('[live] upstream closed code=' + code + (reason ? ' reason=' + reason : ''));
+      sendBrowser({ type: 'status', state: 'closed', msg: 'Gemini Live closed: ' + msg });
+      // pass through close code so browser can show a useful message
+      closeAll(1000, 'upstream closed');
+    }
+  });
+
+  ws.on('message', (data, isBinary) => {
+    if (closed) return;
+    if (isBinary) {
+      const buf = Buffer.isBuffer(data) ? data : Buffer.from(data);
+      if (!buf.length || buf.length > 96000) return; // guard huge frames
+      const msg = JSON.stringify({ realtimeInput: { audio: { data: buf.toString('base64'), mimeType: 'audio/pcm;rate=16000' } } });
+      if (upstream && upstream.readyState === WebSocket.OPEN) { try { upstream.send(msg); } catch (e) { /* ignore */ } }
+      else if (pending.length < 80) pending.push(msg);
+      return;
+    }
+    let j = null;
+    try { j = JSON.parse(String(data)); } catch (e) { return; }
+    if (!j || typeof j !== 'object') return;
+    if (j.type === 'text' && j.text) {
+      const text = String(j.text).trim().slice(0, 2000);
+      if (!text) return;
+      const msg = JSON.stringify({ clientContent: { turns: [{ role: 'user', parts: [{ text }] }], turnComplete: true } });
+      if (upstream && upstream.readyState === WebSocket.OPEN) { try { upstream.send(msg); } catch (e) { /* ignore */ } }
+      else if (pending.length < 80) pending.push(msg);
+      return;
+    }
+    if (j.type === 'ping') sendBrowser({ type: 'pong', at: Date.now() });
+  });
+
+  ws.on('close', () => closeAll(1000, 'client closed'));
+  ws.on('error', () => closeAll(1011, 'client error'));
+}
+
+const liveWss = new WebSocketServer({ noServer: true });
+liveWss.on('connection', (ws, req, ctx) => setupLiveSocket(ws, ctx.engine, ctx.url));
+
+server.on('upgrade', (req, socket, head) => {
+  let url;
+  try { url = new URL(req.url, 'http://localhost'); } catch (e) { rejectUpgrade(socket, 400, 'Bad request'); return; }
+  if (url.pathname !== '/api/live/voice') { rejectUpgrade(socket, 404, 'Not found'); return; }
+  const sess = appSession(req, url);
+  const eng = sessionEngine(sess);
+  if (!sess || !eng) { rejectUpgrade(socket, 401, 'Login required'); return; }
+  liveWss.handleUpgrade(req, socket, head, (ws) => liveWss.emit('connection', ws, req, { engine: eng, url }));
 });
 
 server.listen(PORT, HOST, async () => {

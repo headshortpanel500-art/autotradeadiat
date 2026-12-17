@@ -1066,6 +1066,18 @@ input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
 .voice-test { flex: none; padding: 6px 11px; border: 1px solid var(--glass-border); border-radius: 999px; background: rgba(255, 255, 255, 0.05); color: var(--text); font-size: 10.5px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; cursor: pointer; }
 .voice-test:hover { border-color: rgba(18, 183, 106, 0.55); color: #fff; }
 .ai-say { display: block; margin-top: 3px; font-size: 11px; color: var(--text-dim); font-style: italic; }
+.live-talk { border: 1px solid var(--glass-border); border-radius: 12px; padding: 10px 11px; background: rgba(255, 255, 255, 0.02); }
+.live-talk-row { display: flex; align-items: center; gap: 8px; }
+.live-talk-row input { flex: 1; min-width: 0; height: 32px; padding: 0 11px; border: 1px solid var(--glass-border); border-radius: 999px; background: rgba(255, 255, 255, 0.03); color: var(--text); font-size: 12px; outline: none; }
+.live-talk-row input:focus { border-color: rgba(18, 183, 106, 0.55); }
+.live-talk-btn.on { border-color: rgba(248, 113, 113, 0.65); color: #fecaca; background: rgba(248, 113, 113, 0.1); }
+.live-talk-log { margin-top: 8px; max-height: 150px; overflow-y: auto; display: flex; flex-direction: column; gap: 5px; }
+.live-talk-log:empty { display: none; }
+.lt-bubble { padding: 5px 9px; border-radius: 10px; border: 1px solid var(--glass-border); background: rgba(255, 255, 255, 0.035); font-size: 11.5px; line-height: 1.45; white-space: pre-wrap; word-break: break-word; max-width: 92%; }
+.lt-user { align-self: flex-end; border-color: rgba(18, 183, 106, 0.4); background: rgba(18, 183, 106, 0.08); }
+.lt-ai { align-self: flex-start; border-color: rgba(96, 165, 250, 0.35); }
+.lt-status { align-self: flex-start; padding: 1px 3px; font-size: 10.5px; color: var(--text-dim); }
+@media (max-width: 520px) { .live-talk-row { flex-wrap: wrap; } .live-talk-row input { flex-basis: 100%; order: 3; } }
 
 /* ==================== LIVE MARKET DESK ==================== */
 .live-market-panel { margin: 16px 0; }
