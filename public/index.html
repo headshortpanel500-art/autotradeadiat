@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Adiat Wingo Trading Zone · WinGo Quant Terminal</title>
-<meta name="description" content="Adiat Wingo Trading Zone — WinGo 30s and WinGo Original 902 auto-trading terminal with Gemini AI market reads, smart martingale recovery, live wallet balances and a zigzag risk guard.">
+<meta name="description" content="Adiat Wingo Trading Zone — WinGo 30s and WinGo Original 902 auto-trading terminal with Gemini AI market reads, smart martingale recovery, live wallet balances and stop-loss / take-profit limits.">
 <meta name="theme-color" content="#040406">
 <meta name="robots" content="index,follow">
 <meta name="mobile-web-app-capable" content="yes">
@@ -286,8 +286,8 @@
           <label class="field span2">
             <span class="field-label">Algorithmic Strategy</span>
             <select id="cfgStrategy">
-              <option value="smart">Smart follow · 1× → 2× → 4× → 8× → 16× → guard → 32× → 64×</option>
-              <option value="random">Random side · 1× → 2× → 4× → 8× → 16× → guard → 32× → 64×</option>
+              <option value="smart">Smart follow · 1× → 2× → 4× → 8× → 16× → 32× → 64×</option>
+              <option value="random">Random side · 1× → 2× → 4× → 8× → 16× → 32× → 64×</option>
               <option value="ai">AI trade · Gemini reads market + balance, sizes every bet</option>
             </select>
           </label>

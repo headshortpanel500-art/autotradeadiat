@@ -344,7 +344,7 @@
       insufficient_balance: 'insufficient game wallet balance', login_failed: 'login failed'
     }[s.stopReason] || s.stopReason) : (running ? (stratRaw === 'ai'
       ? 'AI trade · Gemini reads the draws, balance and risk limits each round · engine enforces SL/TP · ' + gameShort
-      : 'One bet per round · follow last result · double stake 1x → 2x → 4x → 8x → 16x → zigzag guard → 32x → 64x · ' + gameShort) : '');
+      : 'One bet per round · ' + (stratRaw === 'random' ? 'random side' : 'follow last result') + ' · double stake 1x → 2x → 4x → 8x → 16x → 32x → 64x · ' + gameShort) : '');
 
     // smart strip: phase + next stake
     const sm = s.smart || {};
@@ -367,15 +367,12 @@
         body = 'Gemini armed · waiting for the first decision · calls ' + Number(ai.calls || 0) + errTxt + lossTxt;
       }
       stripEl.innerHTML = '<span class="tag">GEMINI AI</span><span>' + body + '</span>';
-    } else if (sm.phase === 'ANALYZING') {
-      stripEl.className = 'smart-strip analyze';
-      stripEl.innerHTML = '<span class="tag">ZIGZAG GUARD</span><span><b>Paused</b> after ' + (sm.lossStreak || 5) + ' losses in a row. Waiting for two identical results (BIG BIG or SMALL SMALL) to confirm a trend, then resumes at <b>' + Number(sm.nextMultiplier || 32) + 'x</b> (' + fmt(sm.nextAmount != null ? sm.nextAmount : Number(s.settings.amount) * 32) + ') — no reset to 1x.</span>';
     } else {
       stripEl.className = 'smart-strip follow';
       const mul = Number(sm.nextMultiplier || 1);
       const mulCls = mul >= 8 ? 'x4' : (mul === 4 ? 'x3' : (mul === 2 ? 'x2' : ''));
       const phaseTxt = (s.settings.strategy || 'smart') === 'smart' ? 'follow last result' : 'random side';
-      const lad = Array.isArray(sm.ladder) ? sm.ladder.join(' → ') : '1x → 2x → 4x → 8x → 16x → zigzag guard → 32x → 64x';
+      const lad = Array.isArray(sm.ladder) ? sm.ladder.join(' → ') : '1x → 2x → 4x → 8x → 16x → 32x → 64x';
       stripEl.innerHTML = '<span class="tag">' + (running ? 'FOLLOWING' : 'READY') + '</span><span>Next bet: <b class="' + mulCls + '">' + mul + 'x · ' + fmt(sm.nextAmount != null ? sm.nextAmount : s.settings.amount) + '</b> (' + phaseTxt + ')' +
         (sm.lossStreak > 0 ? ' · consecutive losses: ' + sm.lossStreak + ' · ladder ' + lad : '') + '</span>';
     }
