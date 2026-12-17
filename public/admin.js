@@ -3,11 +3,14 @@
   'use strict';
   const $ = id => document.getElementById(id);
   const TOKEN_KEY = 'awz_admin_token';
+  const BACKUP_KEY = 'awz_admin_users_backup';
+  const DELETED_KEY = 'awz_admin_deleted_keys';
   let token = localStorage.getItem(TOKEN_KEY) || '';
   let users = [];
   let showPw = true;
   let currentKey = '';
   let qTimer = null;
+  let backupAt = 0;
 
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -47,6 +50,56 @@
     showLogin();
   }
 
+  // Browser-side user backup: the admin panel keeps a snapshot of every user it has seen so a
+  // Render restart (ephemeral disk / Mongo outage) or expired admin token never loses the list.
+  function readBackup() {
+    try {
+      const b = JSON.parse(localStorage.getItem(BACKUP_KEY) || 'null');
+      return b && Array.isArray(b.users) ? b.users : [];
+    } catch (e) { return []; }
+  }
+  function writeBackup(list) {
+    try {
+      if (!Array.isArray(list) || !list.length) return;
+      localStorage.setItem(BACKUP_KEY, JSON.stringify({ at: Date.now(), users: list }));
+    } catch (e) { /* storage blocked or full */ }
+  }
+  function deletedKeySet() {
+    try { return new Set(JSON.parse(localStorage.getItem(DELETED_KEY) || '[]')); } catch (e) { return new Set(); }
+  }
+  function markDeletedKey(key) {
+    try {
+      const s = deletedKeySet();
+      s.add(key);
+      localStorage.setItem(DELETED_KEY, JSON.stringify(Array.from(s).slice(-1000)));
+    } catch (e) { /* ignore */ }
+    writeBackup(readBackup().filter(u => u && u.key !== key));
+  }
+  async function restoreBackupIfNeeded() {
+    const deleted = deletedKeySet();
+    const backup = readBackup().filter(u => u && u.key && !deleted.has(u.key));
+    if (!backup.length) return;
+    try {
+      const r = await api('/api/admin/users/restore', { users: backup });
+      if (r.json && r.json.restored > 0) console.log('[admin] restored ' + r.json.restored + ' user(s) from browser backup');
+    } catch (e) { /* handled by api() */ }
+  }
+  async function refreshBackup(force) {
+    if (!token) return;
+    const now = Date.now();
+    if (!force && now - backupAt < 20000) return;
+    backupAt = now;
+    try {
+      const r = await api('/api/admin/backup');
+      const list = (r.json && r.json.users) || [];
+      if (!list.length) return;
+      const byKey = {};
+      for (const u of readBackup()) if (u && u.key) byKey[u.key] = u;
+      for (const u of list) if (u && u.key) byKey[u.key] = u; // newer server copy wins
+      writeBackup(Object.values(byKey));
+    } catch (e) { /* backup refresh is best-effort */ }
+  }
+
   // ---------- login ----------
   async function doAdminLogin() {
     const username = $('adUser').value.trim();
@@ -65,6 +118,7 @@
       localStorage.setItem(TOKEN_KEY, token);
       $('adPass').value = '';
       showApp();
+      await restoreBackupIfNeeded();
       await loadAll();
     } catch (e) {
       $('adErr').textContent = 'Network error — try again';
@@ -102,6 +156,7 @@
         users = us.json.users || [];
         renderUsers();
       }
+      refreshBackup().catch(() => {});
     } catch (e) { /* handled in api */ }
   }
 
@@ -211,7 +266,8 @@
       const u = users.find(x => x.key === key);
       if (!confirm('Delete ' + ((u && u.phone) || key) + ' and all their history? This cannot be undone.')) return;
       btn.disabled = true;
-      await api('/api/admin/user/delete', { key });
+      const r = await api('/api/admin/user/delete', { key });
+      if (r.json && r.json.ok) markDeletedKey(key);
       await loadAll();
     }
   });
@@ -323,7 +379,8 @@
     });
     $('dDelete').addEventListener('click', async () => {
       if (!confirm('Delete this user and all their history permanently?')) return;
-      await api('/api/admin/user/delete', { key: currentKey });
+      const r = await api('/api/admin/user/delete', { key: currentKey });
+      if (r.json && r.json.ok) markDeletedKey(currentKey);
       closeDrawer(); loadAll();
     });
   }
@@ -333,7 +390,7 @@
     if (!token) { showLogin(); return; }
     try {
       const r = await api('/api/admin/me');
-      if (r.json.ok) { showApp(); await loadAll(); } else showLogin();
+      if (r.json.ok) { showApp(); await restoreBackupIfNeeded(); await loadAll(); } else showLogin();
     } catch (e) { showLogin(); }
   })();
 })();

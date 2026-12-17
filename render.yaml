@@ -13,6 +13,10 @@ services:
         sync: false
       - key: MONGODB_DB
         value: adiat_wingo
+      - key: MONGODB_PASSWORD
+        sync: false
+      - key: MONGODB_URI_FALLBACK
+        sync: false
       - key: ADMIN_USER
         value: "adiat"
       - key: ADMIN_PASSWORD

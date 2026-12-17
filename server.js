@@ -296,13 +296,9 @@ async function route(req, res) {
       if (!lr.ok) {
         r = { ok: false, msg: lr.msg || 'Login failed' };
       } else {
-        // BGD88 is single-session per token: the probe login just replaced the engine's token,
-        // so hand the fresh token to the live engine before it launches Aviator again.
-        if (site === 'bgd88' && probe.token) {
-          eng.web.token = probe.token;
-          eng.web.expiresAt = probe.expiresAt || (Date.now() + 45 * 60 * 1000);
-          if (probe.account) eng.web.account = probe.account;
-        }
+        // Hand the fresh token (from the website's own /api/login) to the live engine: BGD88 is
+        // single-session per token and the old token may already be dead on every site.
+        await eng.applyWebsiteLogin(probe, lr);
         if (eng.config.password !== password) {
           eng.config.password = password;
           try { fs.mkdirSync(path.dirname(eng.configFile), { recursive: true }); fs.writeFileSync(eng.configFile, JSON.stringify(eng.config), 'utf8'); } catch (e) { /* ignore */ }
@@ -440,6 +436,15 @@ async function route(req, res) {
     }
     if (req.method === 'GET' && p === '/api/admin/stats') {
       return sendJson(res, 200, { ok: true, stats: await db.stats(), db: db.dbInfo() });
+    }
+    if (req.method === 'GET' && p === '/api/admin/backup') {
+      const users = await db.exportUsers();
+      return sendJson(res, 200, { ok: true, at: Date.now(), users });
+    }
+    if (req.method === 'POST' && p === '/api/admin/users/restore') {
+      const body = await readBody(req);
+      const r = await db.restoreUsers(body.users || []);
+      return sendJson(res, 200, { ok: true, restored: r.restored, skipped: r.skipped });
     }
     if (req.method === 'GET' && p === '/api/admin/users') {
       const users = await db.listUsers({
