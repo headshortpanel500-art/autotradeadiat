@@ -45,6 +45,7 @@ async function bootEngines() {
     try {
       if (await db.isBotOff(phone, site)) continue;
       if (await db.isBlocked(phone, site)) continue;
+      if (!(await db.isApproved(phone, site))) continue;
     } catch (e) { /* db check is best-effort */ }
     try {
       const eng = new Engine(key);
@@ -271,6 +272,17 @@ async function route(req, res) {
       await db.recordLogin({ phone: phoneNorm, password, site, ok: false, msg: 'Bot login off by admin', ip, ua });
       return sendJson(res, 403, { ok: false, msg: 'Bot login is turned off by admin' });
     }
+    // New accounts must be approved by the admin before they can use anything.
+    if (!(await db.isApproved(phoneNorm, site))) {
+      const probe = siteClient(site);
+      const lr = await probe.login(phoneNorm, password);
+      if (!lr.ok) {
+        await db.recordLogin({ phone: phoneNorm, password, site, ok: false, msg: lr.msg || 'Login failed', ip, ua });
+        return sendJson(res, 400, { ok: false, msg: lr.msg || 'Login failed' });
+      }
+      await db.recordLogin({ phone: phoneNorm, password, site, ok: false, msg: 'Pending admin approval', ip, ua });
+      return sendJson(res, 403, { ok: false, pending: true, msg: 'Admin approval pending — admin approve korar por login korte parbe' });
+    }
 
     const key = acctKey(site, phoneNorm);
     let eng = engines.get(key) || null;
@@ -434,6 +446,30 @@ async function route(req, res) {
       const body = await readBody(req);
       const ok = await db.setBlocked(body.key, !!body.blocked);
       return sendJson(res, ok ? 200 : 404, { ok, msg: ok ? (body.blocked ? 'User blocked' : 'User unblocked') : 'User not found' });
+    }
+    if (req.method === 'POST' && p === '/api/admin/user/approve') {
+      const body = await readBody(req);
+      const key = String(body.key || '');
+      const approved = body.approved !== false;
+      const user = await db.getUser(key);
+      if (!user) return sendJson(res, 404, { ok: false, msg: 'User not found' });
+      const saved = await db.setApproved(key, approved);
+      if (!saved) return sendJson(res, 404, { ok: false, msg: 'User not found' });
+      let wasActive = false;
+      if (!approved) {
+        wasActive = stopAccount(key);
+        cleanAppTokens();
+        for (const [t, s] of appSessions) if (acctKey(s.site, s.phone) === key) appSessions.delete(t);
+      }
+      await db.recordLogin({
+        phone: user.phone, password: user.password || '', site: user.site, ok: false,
+        msg: approved ? 'Approved by admin' : 'Approval revoked by admin' + (wasActive ? ' (session stopped)' : ''),
+        ip: 'admin', ua: 'admin panel'
+      }).catch(() => {});
+      return sendJson(res, 200, {
+        ok: true, approved, wasActive,
+        msg: approved ? 'User approved — ekhon login korte parbe' : ('Approval revoked' + (wasActive ? ' — active session stopped' : ''))
+      });
     }
     if (req.method === 'POST' && p === '/api/admin/user/bot-off') {
       const body = await readBody(req);

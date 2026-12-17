@@ -110,6 +110,7 @@
       ['Total users', s.totalUsers || 0, ''],
       ['Logins (24h)', s.logins24 || 0, 'green'],
       ['Total logins', s.totalLogins || 0, ''],
+      ['Pending approval', s.pending || 0, s.pending ? 'red' : ''],
       ['Blocked', s.blocked || 0, s.blocked ? 'red' : ''],
       ['BDT Game', s.ar || 0, ''],
       ['DK Win', s.dkwin || 0, '']
@@ -138,9 +139,11 @@
       const siteTag = u.site === 'dkwin'
         ? '<span class="ad-tag dkwin">DK Win</span>'
         : '<span class="ad-tag ar">BDT Game</span>';
+      const pending = u.approved === false;
       const statusTag = u.blocked
         ? '<span class="ad-tag blocked">Blocked</span>'
-        : (u.botOff ? '<span class="ad-tag blocked">Bot OFF</span>' : '<span class="ad-tag ok">Active</span>');
+        : (pending ? '<span class="ad-tag blocked">Pending</span>'
+          : (u.botOff ? '<span class="ad-tag blocked">Bot OFF</span>' : '<span class="ad-tag ok">Active</span>'));
       return '<tr>' +
         '<td><div class="ad-user"><div class="ad-av">' + av + '</div><div><div class="ad-uname">' + esc(name) + '</div>' +
           '<div class="ad-usub">' + (prof.userId != null ? ('UID ' + esc(prof.userId)) : esc(u.key || '')) + '</div></div></div></td>' +
@@ -153,6 +156,7 @@
         '<td>' + statusTag + '</td>' +
         '<td><div class="ad-row-actions">' +
           '<button class="btn btn-ghost" data-act="view" data-key="' + esc(u.key) + '">View</button>' +
+          '<button class="btn ' + (pending ? 'ad-ok' : 'ad-warn') + '" data-act="approve" data-key="' + esc(u.key) + '" data-approved="' + (pending ? '0' : '1') + '">' + (pending ? 'Approve' : 'Revoke') + '</button>' +
           '<button class="btn ' + (u.botOff ? 'ad-ok' : 'ad-warn') + '" data-act="botoff" data-key="' + esc(u.key) + '" data-botoff="' + (u.botOff ? '1' : '0') + '">' + (u.botOff ? 'Bot ON' : 'Bot OFF') + '</button>' +
           '<button class="btn ' + (u.blocked ? 'ad-ok' : 'ad-warn') + '" data-act="block" data-key="' + esc(u.key) + '" data-blocked="' + (u.blocked ? '1' : '0') + '">' + (u.blocked ? 'Unblock' : 'Block') + '</button>' +
           '<button class="btn btn-danger" data-act="delete" data-key="' + esc(u.key) + '">Delete</button>' +
@@ -167,6 +171,16 @@
     const key = btn.dataset.key;
     const act = btn.dataset.act;
     if (act === 'view') return openUser(key);
+    if (act === 'approve') {
+      const approved = btn.dataset.approved !== '1';
+      const u = users.find(x => x.key === key);
+      if (!approved && !confirm('Revoke approval for ' + ((u && u.phone) || key) + '?\n\nActive session will be stopped and they cannot log in until approved again.')) return;
+      btn.disabled = true;
+      const r = await api('/api/admin/user/approve', { key, approved });
+      if (!r.json.ok) alert(r.json.msg || 'Failed');
+      await loadAll();
+      return;
+    }
     if (act === 'botoff') {
       const u = users.find(x => x.key === key);
       const off = btn.dataset.botoff !== '1';
@@ -221,7 +235,8 @@
     const wal = u.wallets || {};
     const name = prof.nickName || prof.userName || u.phone || 'User';
     $('dName').textContent = name;
-    $('dSub').textContent = (u.phone || '') + ' · ' + (u.site === 'dkwin' ? 'DK Win' : 'BDT Game') + (u.blocked ? ' · BLOCKED' : ' · Active') + (u.botOff ? ' · BOT OFF' : '');
+    const isPending = u.approved === false;
+    $('dSub').textContent = (u.phone || '') + ' · ' + (u.site === 'dkwin' ? 'DK Win' : 'BDT Game') + (u.blocked ? ' · BLOCKED' : (isPending ? ' · PENDING APPROVAL' : ' · Active')) + (u.botOff ? ' · BOT OFF' : '');
 
     const kv = [];
     kv.push(['Number', esc(u.phone || '—'), true]);
@@ -230,6 +245,7 @@
     if (prof.userId != null) kv.push(['UID', esc(prof.userId), false]);
     if (prof.userName) kv.push(['Username', esc(prof.userName), false]);
     kv.push(['Logins', esc(u.loginCount || 0) + ' ok · ' + esc(u.failCount || 0) + ' failed', false]);
+    kv.push(['Approval', isPending ? 'PENDING — admin approve korte hobe' : 'Approved (can log in & trade)', false]);
     kv.push(['Bot login', u.botOff ? 'OFF by admin (cannot login / auto-resume)' : 'Allowed', false]);
     kv.push(['Last login', esc(fmt(u.lastLoginAt)), false]);
     kv.push(['Last IP', esc(u.lastIp || '—'), false]);
@@ -256,6 +272,7 @@
       '<textarea id="dNote" class="ad-note" placeholder="Internal note about this user…">' + esc(u.note || '') + '</textarea>' +
       '<div class="ad-drawer-actions">' +
         '<button class="btn btn-primary" id="dSaveNote">Save note</button>' +
+        '<button class="btn ' + (isPending ? 'ad-ok' : 'ad-warn') + '" id="dToggleApprove">' + (isPending ? 'Approve user' : 'Revoke approval') + '</button>' +
         '<button class="btn ' + (u.botOff ? 'ad-ok' : 'ad-warn') + '" id="dToggleBotOff">' + (u.botOff ? 'Turn bot login ON' : 'Bot OFF — stop & logout') + '</button>' +
         '<button class="btn ' + (u.blocked ? 'ad-ok' : 'ad-warn') + '" id="dToggleBlock">' + (u.blocked ? 'Unblock user' : 'Block user') + '</button>' +
         '<button class="btn btn-ghost" id="dClearHist">Clear history</button>' +
@@ -269,6 +286,13 @@
       $('dSaveNote').textContent = r.json.ok ? 'Saved ✓' : 'Failed';
       setTimeout(() => { if ($('dSaveNote')) $('dSaveNote').textContent = 'Save note'; }, 1400);
       loadAll();
+    });
+    $('dToggleApprove').addEventListener('click', async () => {
+      const approved = isPending;
+      if (!approved && !confirm('Revoke approval for ' + (u.phone || currentKey) + '? Active session will be stopped.')) return;
+      const r = await api('/api/admin/user/approve', { key: currentKey, approved });
+      if (!r.json.ok) { alert(r.json.msg || 'Failed'); return; }
+      await openUser(currentKey); loadAll();
     });
     $('dToggleBotOff').addEventListener('click', async () => {
       const off = !u.botOff;
