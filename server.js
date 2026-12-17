@@ -439,12 +439,22 @@ async function route(req, res) {
         site: url.searchParams.get('site') || '',
         status: url.searchParams.get('status') || ''
       });
+      // overlay live engine wallet balances (fresh play/main) and persist them for next load
+      for (const u of users) {
+        const eng = u.key ? engines.get(u.key) : null;
+        if (!eng) continue;
+        const w = { main: eng.state.wallets.main, play: eng.state.wallets.play };
+        u.wallets = w;
+        db.updateUserExtras(u.key, { wallets: w }).catch(() => {});
+      }
       return sendJson(res, 200, { ok: true, users });
     }
     if (req.method === 'GET' && p === '/api/admin/user') {
       const key = url.searchParams.get('key') || '';
       const user = await db.getUser(key);
       if (!user) return sendJson(res, 404, { ok: false, msg: 'User not found' });
+      const eng = engines.get(key);
+      if (eng) user.wallets = { main: eng.state.wallets.main, play: eng.state.wallets.play };
       return sendJson(res, 200, { ok: true, user });
     }
     if (req.method === 'POST' && p === '/api/admin/user/block') {

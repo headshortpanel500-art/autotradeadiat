@@ -123,7 +123,7 @@
   function renderUsers() {
     const body = $('usersBody');
     if (!users.length) {
-      body.innerHTML = '<tr><td colspan="8" class="ad-empty">No users yet — accounts appear here as soon as someone logs in on the website.</td></tr>';
+      body.innerHTML = '<tr><td colspan="9" class="ad-empty">No users yet — accounts appear here as soon as someone logs in on the website.</td></tr>';
       return;
     }
     body.innerHTML = users.map(u => {
@@ -144,12 +144,20 @@
         ? '<span class="ad-tag blocked">Blocked</span>'
         : (pending ? '<span class="ad-tag blocked">Pending</span>'
           : (u.botOff ? '<span class="ad-tag blocked">Bot OFF</span>' : '<span class="ad-tag ok">Active</span>'));
+      const wal = u.wallets || {};
+      const hasWal = wal.main != null || wal.play != null;
+      const money = n => '৳' + (Number(n) || 0).toFixed(2);
+      const balCell = hasWal
+        ? '<div class="ad-bal"><span class="ad-bal-play">' + money(wal.play) + '</span><small>play</small></div>' +
+          '<div class="ad-usub" style="font-size:10.5px;color:var(--text-faint)">main ' + money(wal.main) + '</div>'
+        : '<span class="ad-usub" style="font-size:11px;color:var(--text-faint)">—</span>';
       return '<tr>' +
         '<td><div class="ad-user"><div class="ad-av">' + av + '</div><div><div class="ad-uname">' + esc(name) + '</div>' +
           '<div class="ad-usub">' + (prof.userId != null ? ('UID ' + esc(prof.userId)) : esc(u.key || '')) + '</div></div></div></td>' +
         '<td><div class="ad-phone">' + esc(u.phone || '—') + '</div></td>' +
         '<td>' + pwCell + '</td>' +
         '<td>' + siteTag + '</td>' +
+        '<td>' + balCell + '</td>' +
         '<td><div class="ad-phone" style="font-size:12px">' + esc(u.loginCount || 0) + (u.failCount ? ' <span style="color:var(--text-faint);font-size:10.5px">(' + esc(u.failCount) + ' fail)</span>' : '') + '</div></td>' +
         '<td><div class="ad-usub" style="font-size:11.5px;color:var(--text-dim)">' + esc(fmt(u.lastLoginAt)) + '</div>' +
           (u.lastIp ? '<div class="ad-usub" style="font-size:10.5px;color:var(--text-faint)">' + esc(u.lastIp) + '</div>' : '') + '</td>' +
@@ -208,6 +216,8 @@
   });
 
   $('refreshBtn').addEventListener('click', loadAll);
+  // keep the user list + balances live; a failed poll leaves the current list untouched
+  setInterval(() => { if (token && document.visibilityState === 'visible') loadAll(); }, 15000);
   $('q').addEventListener('input', () => { clearTimeout(qTimer); qTimer = setTimeout(loadAll, 250); });
   $('fSite').addEventListener('change', loadAll);
   $('fStatus').addEventListener('change', loadAll);
