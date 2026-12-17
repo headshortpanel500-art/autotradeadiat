@@ -327,7 +327,7 @@
             <span class="field-label">Algorithmic Strategy</span>
             <select id="cfgStrategy">
               <option value="smart">Smart follow · 1× → 2× → 4× → 8× → 16× → guard (trend or 5 min) → 32× → 64×</option>
-              <option value="random">Random side · 1× → 2× → 4× → 8× → 16× → 32× → 64×</option>
+              <option value="random">Random side · fully random each round (no zigzag guard) · 1× → 2× → 4× → 8× → 16× → 32× → 64×</option>
               <option value="ai">AI trade · Gemini reads market + balance, sizes every bet</option>
             </select>
           </label>
@@ -335,6 +335,13 @@
             <span class="field-label">Gemini API key <span class="field-hint" id="aiKeyState">not saved</span></span>
             <input id="cfgAiKey" type="password" autocomplete="off" spellcheck="false" placeholder="paste Gemini API key — stored on this server only">
           </label>
+          <div class="field span2 wg-field voice-field" id="aiVoiceWrap">
+            <span class="field-label">Live Voice <span class="field-hint" id="aiVoiceState">Gemini speaks before &amp; after each trade</span></span>
+            <div class="voice-row">
+              <label class="voice-check"><input id="cfgAiVoice" type="checkbox" checked> <span>Gemini live voice (Banglish commentary)</span></label>
+              <button type="button" id="cfgVoiceTest" class="voice-test">Test voice</button>
+            </div>
+          </div>
           <label class="field wg-field">
             <span class="field-label">Base Stake (৳)</span>
             <input id="cfgAmount" type="number" min="1" step="1" value="1">

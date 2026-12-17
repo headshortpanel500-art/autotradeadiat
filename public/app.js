@@ -12,6 +12,52 @@
   let lastSessionId = null;
   let settingsTimer = null;
 
+  // ---------- live voice (Gemini writes the Banglish line, browser TTS speaks it) ----------
+  let cachedVoices = [];
+  let lastVoiceSeq = null;
+  function loadVoices() {
+    try {
+      if (typeof speechSynthesis === 'undefined') return;
+      const v = speechSynthesis.getVoices();
+      if (Array.isArray(v) && v.length) cachedVoices = v;
+    } catch (e) { /* unsupported */ }
+  }
+  if (typeof speechSynthesis !== 'undefined') {
+    loadVoices();
+    try { speechSynthesis.onvoiceschanged = loadVoices; } catch (e) { /* ignore */ }
+  }
+  function pickVoice(text) {
+    if (!cachedVoices.length) loadVoices();
+    const bn = /[\u0980-\u09FF]/.test(String(text || ''));
+    const want = bn ? ['bn-BD', 'bn-IN', 'bn'] : ['en-IN', 'en-GB', 'en-US', 'en'];
+    for (const code of want) {
+      const hit = cachedVoices.find(v => String(v.lang || '').toLowerCase().replace('_', '-').startsWith(code.toLowerCase()));
+      if (hit) return hit;
+    }
+    return cachedVoices.find(v => String(v.lang || '').toLowerCase().startsWith('en')) || null;
+  }
+  function speakText(text, force) {
+    const line = String(text || '').trim();
+    if (!line || typeof speechSynthesis === 'undefined' || typeof SpeechSynthesisUtterance === 'undefined') return false;
+    if (!force) {
+      const st = (state && state.settings) || {};
+      if (String(st.strategy || '') !== 'ai' || st.aiVoice === false) return false;
+    }
+    try {
+      loadVoices();
+      speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(line);
+      const v = pickVoice(line);
+      if (v) { u.voice = v; u.lang = v.lang; }
+      else u.lang = /[\u0980-\u09FF]/.test(line) ? 'bn-BD' : 'en-IN';
+      u.rate = 1.02;
+      u.pitch = 1.0;
+      u.volume = 1;
+      speechSynthesis.speak(u);
+      return true;
+    } catch (e) { return false; }
+  }
+
   function show(view) {
     $('loginView').classList.toggle('hidden', view !== 'login');
     $('appView').classList.toggle('hidden', view !== 'app');
@@ -212,6 +258,8 @@
     state = null;
     settingsDirty = false;
     lastSessionId = null;
+    lastVoiceSeq = null;
+    if (typeof speechSynthesis !== 'undefined') { try { speechSynthesis.cancel(); } catch (e) { /* ignore */ } }
     $('loginPhone').value = '';
     $('loginPassword').value = '';
     $('loginError').textContent = '';
@@ -231,6 +279,7 @@
       avRisk: $('cfgAvRisk').value || 'mid',
       mode: $('cfgMode').value,
       strategy: $('cfgStrategy').value,
+      aiVoice: $('cfgAiVoice').checked,
       stopLoss: Number($('cfgStopLoss').value),
       stopProfit: Number($('cfgStopProfit').value)
     };
@@ -248,9 +297,22 @@
       if (r.json && r.json.ok !== false) settingsDirty = false;
     }, 260);
   }
-  ['cfgAmount', 'cfgAvAmount', 'cfgMode', 'cfgStrategy', 'cfgStopLoss', 'cfgStopProfit', 'cfgAiKey'].forEach(id => {
+  ['cfgAmount', 'cfgAvAmount', 'cfgMode', 'cfgStrategy', 'cfgStopLoss', 'cfgStopProfit', 'cfgAiKey', 'cfgAiVoice'].forEach(id => {
     $(id).addEventListener('input', () => { settingsDirty = true; pushSettings(); });
     $(id).addEventListener('change', () => { settingsDirty = true; pushSettings(); });
+  });
+  $('cfgAiVoice').addEventListener('change', () => {
+    if (!$('cfgAiVoice').checked && typeof speechSynthesis !== 'undefined') {
+      try { speechSynthesis.cancel(); } catch (e) { /* ignore */ }
+    }
+  });
+  $('cfgVoiceTest').addEventListener('click', () => {
+    if (!$('cfgAiVoice').checked) {
+      $('cfgAiVoice').checked = true;
+      settingsDirty = true;
+      pushSettings();
+    }
+    speakText('Live voice ready. Ami Gemini, ekhon protiti AI trade er age ar pore Banglish e kotha bolbo.', true);
   });
   $('cfgProvider').addEventListener('change', () => { settingsDirty = true; pushSettings(); });
   const AV_RISK = {
@@ -403,11 +465,21 @@
       markRiskButtons(s.settings.avRisk || 'mid');
       $('cfgMode').value = s.settings.mode;
       $('cfgStrategy').value = s.settings.strategy || 'smart';
+      $('cfgAiVoice').checked = s.settings.aiVoice !== false;
       $('cfgStopLoss').value = s.settings.stopLoss;
       $('cfgStopProfit').value = s.settings.stopProfit;
     }
     const ai = s.ai || {};
     $('aiKeyState').textContent = ai.hasKey ? ('saved · ' + (ai.model || 'gemini')) : 'not saved';
+    $('aiVoiceState').textContent = s.settings.aiVoice !== false ? 'on · Gemini speaks before & after each trade' : 'off · voice muted';
+    // speak each newly pushed Gemini voice line exactly once (first snapshot only records seq)
+    const v = ai.voice || {};
+    const vSeq = Number(v.seq || 0);
+    if (lastVoiceSeq === null) lastVoiceSeq = vSeq;
+    else if (vSeq > lastVoiceSeq) {
+      lastVoiceSeq = vSeq;
+      if (s.settings.aiVoice !== false && String(s.settings.strategy || '') === 'ai') speakText(v.line);
+    }
     const famTxt = s.settings.mode === 'color' ? 'RED / GREEN' : 'BIG / SMALL';
     const stratRaw = s.settings.strategy || 'smart';
     const stratTxt = stratRaw === 'ai' ? 'AI · GEMINI' : (stratRaw === 'smart' ? 'SMART FOLLOW' : 'RANDOM SIDE');
@@ -441,7 +513,7 @@
       : (stratRaw === 'ai'
         ? 'AI trade · Gemini reads the draws, balance and risk limits each round · engine enforces SL/TP · ' + gameShort
         : (stratRaw === 'random'
-          ? 'One bet per round · random side · double stake 1x → 2x → 4x → 8x → 16x → 32x → 64x · ' + gameShort
+          ? 'One bet per round · fully random side every round (no zigzag guard) · double stake 1x → 2x → 4x → 8x → 16x → 32x → 64x · ' + gameShort
           : 'One bet per round · follow last result · double stake 1x → 2x → 4x → 8x → 16x → zigzag guard (trend confirm or 5 min) → 32x → 64x · ' + gameShort))) : '');
 
     // smart strip: phase + next stake
@@ -474,7 +546,8 @@
         const side = String(ai.last.side || '').toUpperCase();
         const amt = Number(ai.last.amount) > 0 ? ' ৳' + Number(ai.last.amount).toFixed(2) : '';
         body = '<b>Gemini' + (side ? ' → ' + esc(side) + amt : ' → SKIP') + '</b> · ' + Math.round((Number(ai.last.confidence) || 0) * 100) +
-          '% · ' + esc(ai.last.reason || '') + ' · ' + esc(ai.model || '') + ' · calls ' + Number(ai.calls || 0) + errTxt + lossTxt;
+          '% · ' + esc(ai.last.reason || '') + ' · ' + esc(ai.model || '') + ' · calls ' + Number(ai.calls || 0) + errTxt + lossTxt +
+          (ai.last.say ? '<span class="ai-say">VOICE · ' + esc(ai.last.say) + '</span>' : '');
       } else {
         stripEl.className = 'smart-strip analyze';
         body = 'Gemini armed · waiting for the first decision · calls ' + Number(ai.calls || 0) + errTxt + lossTxt;
@@ -490,7 +563,7 @@
       stripEl.className = 'smart-strip follow';
       const mul = Number(sm.nextMultiplier || 1);
       const mulCls = mul >= 8 ? 'x4' : (mul === 4 ? 'x3' : (mul === 2 ? 'x2' : ''));
-      const phaseTxt = (s.settings.strategy || 'smart') === 'smart' ? 'follow last result' : 'random side';
+      const phaseTxt = (s.settings.strategy || 'smart') === 'smart' ? 'follow last result' : 'fully random every round · no guard';
       const lad = Array.isArray(sm.ladder) ? sm.ladder.join(' → ') : '1x → 2x → 4x → 8x → 16x → 32x → 64x';
       stripEl.innerHTML = '<span class="tag">' + (running ? 'FOLLOWING' : 'READY') + '</span><span>Next bet: <b class="' + mulCls + '">' + mul + 'x · ' + fmt(sm.nextAmount != null ? sm.nextAmount : s.settings.amount) + '</b> (' + phaseTxt + ')' +
         (sm.lossStreak > 0 ? ' · consecutive losses: ' + sm.lossStreak + ' · ladder ' + lad : '') + '</span>';

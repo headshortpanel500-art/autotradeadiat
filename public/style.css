@@ -1060,6 +1060,12 @@ input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
 .field-hint { text-transform: none; letter-spacing: 0; font-weight: 500; color: var(--text-faint); margin-left: 6px; }
 .ai-key-field input { font-family: var(--font-mono); letter-spacing: 0.02em; }
 .ai-key-field input::placeholder { letter-spacing: 0; font-family: var(--font-sans); }
+.voice-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 38px; padding: 7px 11px; border: 1px solid var(--glass-border); border-radius: 10px; background: rgba(255, 255, 255, 0.025); }
+.voice-check { display: inline-flex; align-items: center; gap: 9px; font-size: 12px; font-weight: 600; color: var(--text); cursor: pointer; user-select: none; }
+.voice-check input[type="checkbox"] { width: 16px; height: 16px; margin: 0; accent-color: #12b76a; cursor: pointer; }
+.voice-test { flex: none; padding: 6px 11px; border: 1px solid var(--glass-border); border-radius: 999px; background: rgba(255, 255, 255, 0.05); color: var(--text); font-size: 10.5px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; cursor: pointer; }
+.voice-test:hover { border-color: rgba(18, 183, 106, 0.55); color: #fff; }
+.ai-say { display: block; margin-top: 3px; font-size: 11px; color: var(--text-dim); font-style: italic; }
 
 /* ==================== LIVE MARKET DESK ==================== */
 .live-market-panel { margin: 16px 0; }
