@@ -331,22 +331,15 @@
               <option value="ai">AI trade · Gemini reads market + balance, sizes every bet</option>
             </select>
           </label>
-          <label class="field span2 ai-key-field wg-field" id="aiKeyWrap">
+          <label class="field span2 ai-key-field" id="aiKeyWrap">
             <span class="field-label">Gemini API key <span class="field-hint" id="aiKeyState">not saved</span></span>
             <input id="cfgAiKey" type="password" autocomplete="off" spellcheck="false" placeholder="paste Gemini API key — stored on this server only">
           </label>
-          <div class="field span2 wg-field voice-field" id="aiVoiceWrap">
-            <span class="field-label">Live Voice <span class="field-hint" id="aiVoiceState">Gemini speaks before &amp; after each trade</span></span>
-            <div class="voice-row">
-              <label class="voice-check"><input id="cfgAiVoice" type="checkbox" checked> <span>Gemini live voice (Banglish commentary)</span></label>
-              <button type="button" id="cfgVoiceTest" class="voice-test">Test voice</button>
-            </div>
-          </div>
-          <div class="field span2 wg-field live-talk" id="liveTalkWrap">
-            <span class="field-label">Live Talk with Gemini <span class="field-hint" id="liveTalkState">mic off · one live session · auto-reconnect</span></span>
+          <div class="field span2 live-talk" id="liveTalkWrap">
+            <span class="field-label">AI Voice <span class="field-hint" id="liveTalkState">mic off · Start Voice chepe natural Bangla te kotha bolo</span></span>
             <div class="live-talk-row">
-              <button type="button" id="liveTalkBtn" class="voice-test live-talk-btn">Start Live Talk</button>
-              <input id="liveTalkText" type="text" placeholder="Bangla ba Banglish e likhe o pathao..." autocomplete="off">
+              <button type="button" id="liveTalkBtn" class="voice-test live-talk-btn">Start Voice</button>
+              <input id="liveTalkText" type="text" placeholder="Ba likhe bolo — next e 50 taka nao..." autocomplete="off">
               <button type="button" id="liveTalkSend" class="voice-test">Send</button>
             </div>
             <div class="live-talk-log" id="liveTalkLog"></div>

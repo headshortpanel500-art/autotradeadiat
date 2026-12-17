@@ -12,53 +12,6 @@
   let lastSessionId = null;
   let settingsTimer = null;
 
-  // ---------- live voice (Gemini writes the Banglish line, browser TTS speaks it) ----------
-  let cachedVoices = [];
-  let lastVoiceSeq = null;
-  function loadVoices() {
-    try {
-      if (typeof speechSynthesis === 'undefined') return;
-      const v = speechSynthesis.getVoices();
-      if (Array.isArray(v) && v.length) cachedVoices = v;
-    } catch (e) { /* unsupported */ }
-  }
-  if (typeof speechSynthesis !== 'undefined') {
-    loadVoices();
-    try { speechSynthesis.onvoiceschanged = loadVoices; } catch (e) { /* ignore */ }
-  }
-  function pickVoice(text) {
-    if (!cachedVoices.length) loadVoices();
-    const bn = /[\u0980-\u09FF]/.test(String(text || ''));
-    const want = bn ? ['bn-BD', 'bn-IN', 'bn'] : ['en-IN', 'en-GB', 'en-US', 'en'];
-    for (const code of want) {
-      const hit = cachedVoices.find(v => String(v.lang || '').toLowerCase().replace('_', '-').startsWith(code.toLowerCase()));
-      if (hit) return hit;
-    }
-    return cachedVoices.find(v => String(v.lang || '').toLowerCase().startsWith('en')) || null;
-  }
-  function speakText(text, force) {
-    const line = String(text || '').trim();
-    if (!line || typeof speechSynthesis === 'undefined' || typeof SpeechSynthesisUtterance === 'undefined') return false;
-    if (!force) {
-      const st = (state && state.settings) || {};
-      if (String(st.strategy || '') !== 'ai' || st.aiVoice === false) return false;
-      if (liveWanted) return false;
-    }
-    try {
-      loadVoices();
-      speechSynthesis.cancel();
-      const u = new SpeechSynthesisUtterance(line);
-      const v = pickVoice(line);
-      if (v) { u.voice = v; u.lang = v.lang; }
-      else u.lang = /[\u0980-\u09FF]/.test(line) ? 'bn-BD' : 'en-IN';
-      u.rate = 1.02;
-      u.pitch = 1.0;
-      u.volume = 1;
-      speechSynthesis.speak(u);
-      return true;
-    } catch (e) { return false; }
-  }
-
   function show(view) {
     $('loginView').classList.toggle('hidden', view !== 'login');
     $('appView').classList.toggle('hidden', view !== 'app');
@@ -141,6 +94,7 @@
       obj.sources.clear();
     }
     obj.nextAt = 0;
+    obj.aiUntil = 0;
   }
   function playLivePcm(obj, b64) {
     const ctx = (obj && (obj.playCtx || livePlayCtx)) || livePlayCtx;
@@ -167,6 +121,8 @@
       if (at - now > 0.9) at = now + 0.05;
       src.start(at);
       obj.nextAt = at + buf.duration;
+      // keep mic echo-gated for a short tail after the last buffered chunk
+      obj.aiUntil = Math.max(Number(obj.aiUntil || 0), obj.nextAt + 0.28);
       obj.sources.add(src);
       src.onended = () => { try { obj.sources.delete(src); } catch (e) { /* ignore */ } try { src.disconnect(); } catch (e) { /* ignore */ } };
     } catch (e) { /* ignore audio errors */ }
@@ -276,6 +232,16 @@
       if (live !== obj || !obj.ready || !obj.ws || obj.ws.readyState !== 1) return;
       try {
         const ch = ev.inputBuffer.getChannelData(0);
+        // One voice only: while Gemini audio plays, ignore quiet mic frames so the assistant's own
+        // voice from the speaker cannot echo back as a second speaker. A clearly loud voice still
+        // passes through so the user can barge in and interrupt.
+        const aiSpeaking = (obj.sources && obj.sources.size > 0) || capCtx.currentTime < Number(obj.aiUntil || 0);
+        if (aiSpeaking) {
+          let sum = 0;
+          for (let i = 0; i < ch.length; i += 8) sum += ch[i] * ch[i];
+          const rms = Math.sqrt(sum / Math.ceil(ch.length / 8));
+          if (rms < 0.055) return;
+        }
         const pcm = downsample16k(ch, capCtx.sampleRate);
         if (pcm.length) obj.ws.send(pcm.buffer);
       } catch (e) { /* ignore chunk error */ }
@@ -329,12 +295,12 @@
     }
     ws.binaryType = 'arraybuffer';
     const obj = {
-      ws, playCtx: livePlayCtx, sources: new Set(), nextAt: 0, ready: false, everReady: false,
+      ws, playCtx: livePlayCtx, sources: new Set(), nextAt: 0, aiUntil: 0, ready: false, everReady: false,
       heartbeat: null, stream: null, capCtx: null, proc: null, srcNode: null, curUserEl: null, curAiEl: null
     };
     live = obj;
     const btn = $('liveTalkBtn');
-    if (btn) { btn.textContent = 'Stop Live Talk'; btn.classList.add('on'); }
+    if (btn) { btn.textContent = 'Stop Voice'; btn.classList.add('on'); }
     setLiveStatus('Connecting to Gemini Live…');
     ws.onopen = async () => {
       if (live !== obj) return;
@@ -366,8 +332,8 @@
         scheduleLiveReconnect();
       } else {
         if (livePlayCtx) { try { livePlayCtx.close(); } catch (e) { /* ignore */ } livePlayCtx = null; }
-        if (btn) { btn.textContent = 'Start Live Talk'; btn.classList.remove('on'); }
-        if (!obj.fatal) setLiveStatus('mic off · natural Bangla voice chat');
+        if (btn) { btn.textContent = 'Start Voice'; btn.classList.remove('on'); }
+        if (!obj.fatal) setLiveStatus('mic off · Start Voice chepe natural Bangla te kotha bolo');
       }
     };
   }
@@ -382,8 +348,8 @@
     }
     if (livePlayCtx) { try { livePlayCtx.close(); } catch (e) { /* ignore */ } livePlayCtx = null; }
     const btn = $('liveTalkBtn');
-    if (btn) { btn.textContent = 'Start Live Talk'; btn.classList.remove('on'); }
-    setLiveStatus('mic off · natural Bangla voice chat');
+    if (btn) { btn.textContent = 'Start Voice'; btn.classList.remove('on'); }
+    setLiveStatus('mic off · Start Voice chepe natural Bangla te kotha bolo');
   }
   function startLiveTalk() {
     if (liveWanted) { stopLiveTalk(); return; }
@@ -574,11 +540,9 @@
     state = null;
     settingsDirty = false;
     lastSessionId = null;
-    lastVoiceSeq = null;
     if (liveWanted || live) stopLiveTalk();
-    if (typeof speechSynthesis !== 'undefined') { try { speechSynthesis.cancel(); } catch (e) { /* ignore */ } }
     $('liveTalkLog').innerHTML = '';
-    setLiveStatus('mic off · natural Bangla voice chat');
+    setLiveStatus('mic off · Start Voice chepe natural Bangla te kotha bolo');
     $('loginPhone').value = '';
     $('loginPassword').value = '';
     $('loginError').textContent = '';
@@ -598,7 +562,6 @@
       avRisk: $('cfgAvRisk').value || 'mid',
       mode: $('cfgMode').value,
       strategy: $('cfgStrategy').value,
-      aiVoice: $('cfgAiVoice').checked,
       stopLoss: Number($('cfgStopLoss').value),
       stopProfit: Number($('cfgStopProfit').value)
     };
@@ -616,22 +579,9 @@
       if (r.json && r.json.ok !== false) settingsDirty = false;
     }, 260);
   }
-  ['cfgAmount', 'cfgAvAmount', 'cfgMode', 'cfgStrategy', 'cfgStopLoss', 'cfgStopProfit', 'cfgAiKey', 'cfgAiVoice'].forEach(id => {
+  ['cfgAmount', 'cfgAvAmount', 'cfgMode', 'cfgStrategy', 'cfgStopLoss', 'cfgStopProfit', 'cfgAiKey'].forEach(id => {
     $(id).addEventListener('input', () => { settingsDirty = true; pushSettings(); });
     $(id).addEventListener('change', () => { settingsDirty = true; pushSettings(); });
-  });
-  $('cfgAiVoice').addEventListener('change', () => {
-    if (!$('cfgAiVoice').checked && typeof speechSynthesis !== 'undefined') {
-      try { speechSynthesis.cancel(); } catch (e) { /* ignore */ }
-    }
-  });
-  $('cfgVoiceTest').addEventListener('click', () => {
-    if (!$('cfgAiVoice').checked) {
-      $('cfgAiVoice').checked = true;
-      settingsDirty = true;
-      pushSettings();
-    }
-    speakText('Live voice ready. Ami Gemini, ekhon protiti AI trade er age ar pore Banglish e kotha bolbo.', true);
   });
   $('liveTalkBtn').addEventListener('click', startLiveTalk);
   $('liveTalkSend').addEventListener('click', sendLiveText);
@@ -789,24 +739,11 @@
       markRiskButtons(s.settings.avRisk || 'mid');
       $('cfgMode').value = s.settings.mode;
       $('cfgStrategy').value = s.settings.strategy || 'smart';
-      $('cfgAiVoice').checked = s.settings.aiVoice !== false;
       $('cfgStopLoss').value = s.settings.stopLoss;
       $('cfgStopProfit').value = s.settings.stopProfit;
     }
     const ai = s.ai || {};
     $('aiKeyState').textContent = ai.hasKey ? ('saved · ' + (ai.model || 'gemini')) : 'not saved';
-    $('aiVoiceState').textContent = s.settings.aiVoice !== false ? 'on · Gemini speaks before & after each trade' : 'off · voice muted';
-    const showTalk = !isAv && String(s.settings.strategy || '') === 'ai';
-    $('liveTalkWrap').classList.toggle('hidden', !showTalk);
-    if (!showTalk && (liveWanted || live)) stopLiveTalk();
-    // speak each newly pushed Gemini voice line exactly once (first snapshot only records seq)
-    const v = ai.voice || {};
-    const vSeq = Number(v.seq || 0);
-    if (lastVoiceSeq === null) lastVoiceSeq = vSeq;
-    else if (vSeq > lastVoiceSeq) {
-      lastVoiceSeq = vSeq;
-      if (s.settings.aiVoice !== false && String(s.settings.strategy || '') === 'ai' && !liveWanted) speakText(v.line);
-    }
     const famTxt = s.settings.mode === 'color' ? 'RED / GREEN' : 'BIG / SMALL';
     const stratRaw = s.settings.strategy || 'smart';
     const stratTxt = stratRaw === 'ai' ? 'AI · GEMINI' : (stratRaw === 'smart' ? 'SMART FOLLOW' : 'RANDOM SIDE');

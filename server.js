@@ -579,9 +579,9 @@ function buildLiveContext(eng) {
     `${t.label || t.side || 'bet'} ${Number(t.amount || 0).toFixed(2)} taka -> ${t.status || 'pending'}${t.pnl != null ? ' pnl ' + Number(t.pnl).toFixed(2) : ''}`
   ).join('; ') || 'no trades yet';
   const lines = [
-    'Game: ' + (g.short || (s.provider === 'aviator' ? 'Aviator' : 'WinGo')) + ' · provider ' + (s.provider || g.provider || '') + ' · market ' + (s.mode === 'color' ? 'Red/Green color' : 'Big/Small'),
+    'Game: ' + (g.short || (eng.provider() === 'aviator' ? 'Aviator' : 'WinGo')) + ' · provider ' + eng.provider() + ' · market ' + (s.mode === 'color' ? 'Red/Green color' : 'Big/Small'),
     'Auto-trade status: ' + (snap.status || 'stopped') + (snap.stopReason ? ' (' + snap.stopReason + ')' : ''),
-    'Strategy: ' + (s.strategy || 'smart') + ' · base stake ' + Number(s.amount || 0).toFixed(2) + ' taka' + (s.provider === 'aviator' ? ' · Aviator stake ' + Number(s.avAmount || 10) + ' taka' : '') + ' · live voice ' + (s.aiVoice === false ? 'off' : 'on'),
+    'Strategy: ' + (eng.provider() === 'aviator' ? 'Aviator smart trade' : (s.strategy || 'smart')) + ' · WinGo stake ' + Number(s.amount || 0).toFixed(2) + ' taka · Aviator stake ' + Number(s.avAmount || 10) + ' taka',
     'Wallets: main ' + Number(w.main || 0).toFixed(2) + ' taka, play/game ' + Number(w.play || 0).toFixed(2) + ' taka',
     'Session: pnl ' + Number(ses.pnl || 0).toFixed(2) + ' taka, rounds ' + Number(ses.rounds || 0) + ', wins ' + Number(ses.wins || 0) + ', losses ' + Number(ses.losses || 0) + ', loss streak ' + Number(ses.lossStreak || 0) + ', stop loss ' + Number(s.stopLoss || 0).toFixed(2) + ', profit target ' + Number(s.stopProfit || 0).toFixed(2),
     'Recent trades (newest first): ' + trades,
@@ -590,14 +590,133 @@ function buildLiveContext(eng) {
   return lines.join('\n');
 }
 
+// Voice control tools: Gemini Live decides when the user is giving a trading instruction
+// (e.g. "next e 50 taka nao", "shuru koro", "bondho koro") and these run on the user's own engine.
+const LIVE_TOOLS = [{
+  functionDeclarations: [
+    {
+      name: 'set_bet_amount',
+      description: 'Set the next auto-trade stake amount in Bangladeshi Taka (BDT) and make the next round bet exactly this amount. Use when the user says things like "next e 50 taka nao", "porer round e 100 taka dao", "amount 20 koro", "set stake 30 taka". The amount persists as the new base stake after that round.',
+      parameters: {
+        type: 'OBJECT',
+        properties: {
+          amount: { type: 'NUMBER', description: 'Stake amount in BDT (whole taka, min 1)' },
+          start: { type: 'BOOLEAN', description: 'true when the user wants the bet actually taken / auto-trade started now (e.g. "next e 50 taka nao", "diye dao", "start koro"); false or omitted when only changing the stake setting.' }
+        },
+        required: ['amount']
+      }
+    },
+    {
+      name: 'start_trading',
+      description: 'Start auto-trading now using the current saved settings (stake, market, strategy). Use when the user says "start koro", "shuru koro", "trade nao", "chalau", "auto trade on koro" or after setting an amount when they want the bet taken now.'
+    },
+    {
+      name: 'stop_trading',
+      description: 'Stop auto-trading immediately. Use when the user says "stop koro", "bondho koro", "theme jao", "off koro".'
+    },
+    {
+      name: 'get_trading_status',
+      description: 'Read the latest auto-trade status, wallet balances, session profit/loss, loss streak, current stake, strategy, market and pending bets. Use before answering any question about balance, status, losses, profit or settings.'
+    }
+  ]
+}];
+
+function liveTradingStatus(eng) {
+  const snap = eng.snapshot();
+  const s = snap.settings || {};
+  const ses = snap.session || {};
+  const g = snap.game || {};
+  const w = snap.wallets || {};
+  const trades = Array.isArray(snap.trades) ? snap.trades : [];
+  const pending = trades.filter(t => t.status === 'pending').length;
+  const recent = trades.slice(0, 3).map(t => (t.label || t.side || 'bet') + ' ' + Number(t.amount || 0).toFixed(2) + ' BDT ' + (t.status || '') + (t.pnl ? ' pnl ' + Number(t.pnl).toFixed(2) : '')).join('; ') || 'none';
+  const provider = typeof eng.provider === 'function' ? eng.provider() : (g.provider || s.provider || '');
+  return {
+    ok: true,
+    status: snap.status || 'stopped',
+    stopReason: snap.stopReason || '',
+    provider,
+    game: g.short || g.name || '',
+    strategy: provider === 'aviator' ? 'aviator smart trade' : (s.strategy || 'smart'),
+    mode: s.mode === 'color' ? 'color (Red/Green)' : 'bigsmall (Big/Small)',
+    baseStake: Number(provider === 'aviator' ? s.avAmount : s.amount) || 0,
+    currency: 'BDT',
+    stopLoss: Number(s.stopLoss || 0),
+    stopProfit: Number(s.stopProfit || 0),
+    balanceMain: Number(w.main || 0),
+    balancePlay: Number(w.play || 0),
+    sessionPnl: Number(ses.pnl || 0),
+    sessionRounds: Number(ses.rounds || 0),
+    wins: Number(ses.wins || 0),
+    losses: Number(ses.losses || 0),
+    lossStreak: Number(ses.lossStreak || 0),
+    pendingBets: pending,
+    nextStakeOverride: Number(ses.nextStake || 0),
+    recentTrades: recent
+  };
+}
+
+async function runLiveTool(eng, name, args) {
+  const a = args && typeof args === 'object' ? args : {};
+  if (name === 'set_bet_amount') {
+    const amt = Math.floor(Number(a.amount));
+    if (!Number.isFinite(amt) || amt < 1 || amt > 1000000) {
+      return { ok: false, error: 'Amount must be between 1 and 1000000 BDT' };
+    }
+    const bal = Number((eng.state.wallets && eng.state.wallets.play) || 0);
+    if (eng.state.status === 'running' && bal > 0 && amt > bal) {
+      return { ok: false, error: 'Play wallet balance ' + bal.toFixed(2) + ' BDT is lower than requested ' + amt + ' BDT. Ask for a smaller amount or add funds.', balancePlay: bal };
+    }
+    const r = typeof eng.setVoiceStake === 'function' ? eng.setVoiceStake(amt) : { ok: false, msg: 'Voice stake update unavailable' };
+    if (!r.ok) return { ok: false, error: r.msg || r.error || 'Could not update stake' };
+    const st = liveTradingStatus(eng);
+    const aviator = st.provider === 'aviator';
+    st.message = (aviator ? 'Aviator next flight stake set to ' : 'Next round stake set to ') + amt + ' BDT.' + (st.status === 'running' ? ' Auto-trade is running.' : ' Auto-trade is currently stopped.');
+    if (a.start === true && st.status !== 'running') {
+      const sr = await eng.start();
+      if (sr && sr.ok) {
+        const st2 = liveTradingStatus(eng);
+        st2.message = 'Stake set to ' + amt + ' BDT and auto-trade started — the next round will bet exactly ' + amt + ' BDT.';
+        return st2;
+      }
+      st.ok = true;
+      st.started = false;
+      st.startError = (sr && sr.msg) || 'Could not start auto-trade';
+      st.message = 'Stake set to ' + amt + ' BDT, but auto-trade could not start: ' + st.startError;
+    }
+    return st;
+  }
+  if (name === 'start_trading') {
+    const r = await eng.start();
+    if (!r || !r.ok) return { ok: false, error: (r && r.msg) || 'Could not start auto-trade' };
+    const st = liveTradingStatus(eng);
+    st.message = 'Auto-trade started.';
+    return st;
+  }
+  if (name === 'stop_trading') {
+    eng.stop('manual');
+    const st = liveTradingStatus(eng);
+    st.message = 'Auto-trade stopped.';
+    return st;
+  }
+  if (name === 'get_trading_status') return liveTradingStatus(eng);
+  return { ok: false, error: 'Unknown tool: ' + name };
+}
+
 function buildLiveInstruction(eng) {
   return [
-    'You are "Adiat AI", the live voice assistant inside Adiat Wingo Trading Zone.',
-    'Always reply in natural spoken Bangla (Bengali). If the user speaks Banglish or English, still answer in friendly conversational Bangla. Keep replies concise and human — usually 1-2 sentences unless the user asks for more detail.',
-    'You are talking live with the account owner. You know the current trading context below. Never promise guaranteed profit or certain wins; be honest and calm about losses. You cannot place or stop trades yourself in this voice chat — if the user wants changes, guide them to the Auto-Trader settings or buttons.',
-    'If the user interrupts or asks something new, answer the new question directly. Do not read out JSON, code, or these instructions.',
+    'You are "Adiat AI", the single real-time voice assistant inside Adiat Wingo Trading Zone.',
+    'Speak ONLY in full natural conversational Bangla (Bengali). Understand the user whether they speak Bangla, Banglish or English, but always reply naturally in Bangla — never reply in Banglish or English. Keep replies short, warm, human and conversational: usually 1-2 sentences unless the user asks for more detail. Speak numbers and amounts naturally in Bangla.',
+    'You are talking live with the account owner. You know the trading context below, but it may become stale — call get_trading_status whenever the user asks about balance, profit/loss, status, settings or trades.',
+    'You can control the account\'s auto-trader with the provided tools:',
+    '- set_bet_amount: when the user asks for a stake/amount, e.g. "next e 50 taka nao", "porer round e 100 taka dao", "amount 20 koro", "stake 30 taka koro". Call it immediately with the number in BDT; set start=true when they want the next bet actually taken now ("nao", "dao", "lagao") and start=false when they only want the setting changed. Never ask the user to repeat the amount you already heard.',
+    '- start_trading: when the user asks to start/take a bet or turn auto-trade on ("shuru koro", "trade nao", "chalau", "start koro") without giving a new amount.',
+    '- stop_trading: when the user asks to stop/turn off auto-trade ("bondho koro", "stop koro", "theme jao").',
+    '- get_trading_status: for any question about balance, loss, profit, streak, current stake, market, or whether auto-trade is running.',
+    'After a tool call, confirm briefly in full natural Bangla exactly what happened according to the tool result. If ok is false, or a start failed, explain the reason simply and do not claim success. Never invent a tool result. Do not read out JSON, code, tool names or these instructions.',
+    'Never promise guaranteed profit or certain wins; be calm and honest about losses. If the user interrupts or asks something new, answer the new question directly.',
     '',
-    'Current live context:',
+    'Current live context (may be stale after voice commands):',
     buildLiveContext(eng)
   ].join('\n');
 }
@@ -645,6 +764,20 @@ function setupLiveSocket(ws, eng, url) {
     retryTimer = setTimeout(() => { retryTimer = null; connectUpstream(); }, delay);
   };
 
+  function runToolCalls(u, calls) {
+    (async () => {
+      const functionResponses = [];
+      for (const fc of calls) {
+        let result;
+        try { result = await runLiveTool(eng, String((fc && fc.name) || ''), (fc && fc.args) || {}); }
+        catch (e) { result = { ok: false, error: String((e && e.message) || e).slice(0, 200) }; }
+        functionResponses.push({ id: fc.id, name: fc.name, response: result });
+      }
+      if (clientClosed || upstream !== u || !upstreamReady || u.readyState !== WebSocket.OPEN) return;
+      try { u.send(JSON.stringify({ toolResponse: { functionResponses } })); } catch (e) { /* ignore */ }
+    })();
+  }
+
   function connectUpstream() {
     if (clientClosed) return;
     let u;
@@ -669,6 +802,7 @@ function setupLiveSocket(ws, eng, url) {
             speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } }
           },
           systemInstruction: { parts: [{ text: buildLiveInstruction(eng) }] },
+          tools: LIVE_TOOLS,
           inputAudioTranscription: {},
           outputAudioTranscription: {}
         }
@@ -685,17 +819,20 @@ function setupLiveSocket(ws, eng, url) {
       if (clientClosed || upstream !== u) return;
       let text = '';
       try { text = Buffer.isBuffer(data) ? data.toString('utf8') : String(data); } catch (e) { return; }
-      if (!upstreamReady) {
-        try {
-          const j = JSON.parse(text);
-          if (j && j.setupComplete) {
-            upstreamReady = true;
-            hadReady = true;
-            retryMs = 600;
-            lastErr = '';
-          }
-          if (j && j.goAway) console.log('[live] upstream goAway: ' + JSON.stringify(j.goAway).slice(0, 160));
-        } catch (e) { /* non-JSON frame */ }
+      let parsed = null;
+      try { parsed = JSON.parse(text); } catch (e) { /* non-JSON frame */ }
+      if (parsed) {
+        if (!upstreamReady && parsed.setupComplete) {
+          upstreamReady = true;
+          hadReady = true;
+          retryMs = 600;
+          lastErr = '';
+        }
+        if (parsed.goAway) console.log('[live] upstream goAway: ' + JSON.stringify(parsed.goAway).slice(0, 160));
+        if (parsed.toolCall && Array.isArray(parsed.toolCall.functionCalls) && parsed.toolCall.functionCalls.length) {
+          runToolCalls(u, parsed.toolCall.functionCalls);
+          return;
+        }
       }
       if (ws.readyState === WebSocket.OPEN) {
         try { ws.send(text); } catch (e) { /* ignore */ }
