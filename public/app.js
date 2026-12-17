@@ -113,7 +113,7 @@
     const opts = [
       { provider: dk ? 'dkwin' : 'ar', img: '/games/wingo30s-' + sfx + '.png', name: 'WinGo 30s', site: dk ? 'DK Win' : 'BDT Game', note: 'Classic 30s round · site game wallet · AI + Live Market', tag: 'THIS SITE', off: false },
       { provider: 'tb902', img: '/games/wingo902-' + sfx + '.png', name: 'WinGo Original 902', site: dk ? 'DK Win · Original' : 'BDT Game · Original', note: 'Green card · 30s · live WSS room · AI + Live Market', tag: 'ORIGINAL', off: false },
-      { provider: 'aviator', img: '/games/aviator-' + sfx + '.png', name: 'Aviator', site: dk ? 'DK Win · Spribe' : 'BDT Game · Spribe', note: 'Aviator auto-bot · high-risk target cashout (e.g. 2x) · stake from ৳10', tag: 'BOT', off: false }
+      { provider: 'aviator', img: '/games/aviator-' + sfx + '.png', name: 'Aviator', site: dk ? 'DK Win · Spribe' : 'BDT Game · Spribe', note: 'Smart Trade bot · low ≤2x / mid ≤3.5x / high ≤5x dynamic cashout · stake from ৳10', tag: 'BOT', off: false }
     ];
     const wrap = $('gpOpts');
     wrap.innerHTML = opts.map(o => {
@@ -212,7 +212,7 @@
       provider: $('cfgProvider').value,
       amount: Number($('cfgAmount').value),
       avAmount: Number($('cfgAvAmount').value),
-      avTarget: Number($('cfgAvTarget').value),
+      avRisk: $('cfgAvRisk').value || 'mid',
       mode: $('cfgMode').value,
       strategy: $('cfgStrategy').value,
       stopLoss: Number($('cfgStopLoss').value),
@@ -232,15 +232,27 @@
       if (r.json && r.json.ok !== false) settingsDirty = false;
     }, 260);
   }
-  ['cfgAmount', 'cfgAvAmount', 'cfgAvTarget', 'cfgMode', 'cfgStrategy', 'cfgStopLoss', 'cfgStopProfit', 'cfgAiKey'].forEach(id => {
+  ['cfgAmount', 'cfgAvAmount', 'cfgMode', 'cfgStrategy', 'cfgStopLoss', 'cfgStopProfit', 'cfgAiKey'].forEach(id => {
     $(id).addEventListener('input', () => { settingsDirty = true; pushSettings(); });
     $(id).addEventListener('change', () => { settingsDirty = true; pushSettings(); });
   });
   $('cfgProvider').addEventListener('change', () => { settingsDirty = true; pushSettings(); });
-  $('avPresets').addEventListener('click', e => {
-    const btn = e.target.closest('button[data-av-target]');
+  const AV_RISK = {
+    low: { label: 'LOW', cap: 2.0 },
+    mid: { label: 'MID', cap: 3.5 },
+    high: { label: 'HIGH', cap: 5.0 }
+  };
+  function markRiskButtons(risk) {
+    const r = AV_RISK[risk] ? risk : 'mid';
+    $('cfgAvRisk').value = r;
+    $('avRiskBtns').querySelectorAll('button[data-av-risk]').forEach(b => {
+      b.classList.toggle('active', b.dataset.avRisk === r);
+    });
+  }
+  $('avRiskBtns').addEventListener('click', e => {
+    const btn = e.target.closest('button[data-av-risk]');
     if (!btn) return;
-    $('cfgAvTarget').value = btn.dataset.avTarget;
+    markRiskButtons(btn.dataset.avRisk);
     settingsDirty = true;
     pushSettings();
   });
@@ -362,7 +374,7 @@
       $('cfgProvider').value = pv;
       $('cfgAmount').value = s.settings.amount;
       $('cfgAvAmount').value = s.settings.avAmount != null ? s.settings.avAmount : 10;
-      $('cfgAvTarget').value = s.settings.avTarget != null ? s.settings.avTarget : 2;
+      markRiskButtons(s.settings.avRisk || 'mid');
       $('cfgMode').value = s.settings.mode;
       $('cfgStrategy').value = s.settings.strategy || 'smart';
       $('cfgStopLoss').value = s.settings.stopLoss;
@@ -373,8 +385,9 @@
     const famTxt = s.settings.mode === 'color' ? 'RED / GREEN' : 'BIG / SMALL';
     const stratRaw = s.settings.strategy || 'smart';
     const stratTxt = stratRaw === 'ai' ? 'AI · GEMINI' : (stratRaw === 'smart' ? 'SMART FOLLOW' : 'RANDOM SIDE');
+    const avSettingsRisk = AV_RISK[s.settings.avRisk] ? s.settings.avRisk : 'mid';
     $('modePill').textContent = isAv
-      ? ('AVIATOR · ' + Number(s.settings.avTarget || 2).toFixed(2) + 'x · ৳' + Number(s.settings.avAmount || 10))
+      ? ('AVIATOR · SMART ' + AV_RISK[avSettingsRisk].label + ' (≤' + AV_RISK[avSettingsRisk].cap.toFixed(2) + 'x) · ৳' + Number(s.settings.avAmount || 10))
       : (stratTxt + ' · ' + famTxt);
 
     // active game + connection state
@@ -396,7 +409,7 @@
       manual: 'stopped by you', stop_loss: 'stop loss reached', take_profit: 'stop profit reached',
       insufficient_balance: 'insufficient game wallet balance', login_failed: 'login failed'
     }[s.stopReason] || s.stopReason) : (running ? (isAv
-      ? 'Aviator bot · bets ৳' + Number(s.settings.avAmount || 10) + ' every round · auto cashout at ' + Number(s.settings.avTarget || 2).toFixed(2) + 'x · engine enforces SL/TP'
+      ? 'Aviator Smart Trade · ' + AV_RISK[avSettingsRisk].label + ' risk (dynamic cashout under ' + AV_RISK[avSettingsRisk].cap.toFixed(2) + 'x) · ৳' + Number(s.settings.avAmount || 10) + ' every round · engine enforces SL/TP'
       : (stratRaw === 'ai'
         ? 'AI trade · Gemini reads the draws, balance and risk limits each round · engine enforces SL/TP · ' + gameShort
         : (stratRaw === 'random'
@@ -408,11 +421,18 @@
     const stripEl = $('smartStrip');
     if (isAv) {
       const av = s.aviator || {};
+      const rp = AV_RISK[avSettingsRisk];
       stripEl.className = 'smart-strip follow';
       const act = av.activeBet;
-      stripEl.innerHTML = '<span class="tag">AVIATOR ' + (running ? 'RUNNING' : 'READY') + '</span><span>' +
-        'Stake <b>৳' + Number(s.settings.avAmount || 10) + '</b> · target <b>' + Number(s.settings.avTarget || 2).toFixed(2) + 'x</b> · ' +
-        (act ? (act.cashed ? '<b>cashed out @ ' + Number(av.multiplier || act.target).toFixed(2) + 'x</b>' : 'bet live · ' + Number(av.multiplier || 1).toFixed(2) + 'x / ' + Number(act.target).toFixed(2) + 'x') : (running ? 'auto-bets every round' : 'press Start auto-trade to begin')) +
+      const planTxt = av.plannedTarget ? '<b>' + Number(av.plannedTarget).toFixed(2) + 'x</b>' : '—';
+      let stateTxt;
+      if (act && act.cashed) stateTxt = '<b>cashed out</b>';
+      else if (act) stateTxt = 'bet live · ' + Number(av.multiplier || 1).toFixed(2) + 'x';
+      else if (av.stage === 1 && running) stateTxt = '<b>betting open</b> · plan ' + planTxt;
+      else if (av.stage === 2 && running) stateTxt = 'flying · plan ' + planTxt;
+      else stateTxt = running ? 'waiting next round' : 'press Start auto-trade to begin';
+      stripEl.innerHTML = '<span class="tag">SMART TRADE · ' + rp.label + '</span><span>' +
+        'Stake <b>৳' + Number(s.settings.avAmount || 10) + '</b> · cap <b>≤' + rp.cap.toFixed(2) + 'x</b> · this round plan ' + planTxt + ' · ' + stateTxt +
         ' · balance ' + fmt(av.balance != null ? av.balance : s.wallets.play) + '</span>';
     } else if (stratRaw === 'ai') {
       const errTxt = ai.lastError ? ' · last error: ' + esc(ai.lastError) : '';
@@ -486,31 +506,44 @@
     const ring = $('ringFill');
     if (isAv) {
       const av = s.aviator || {};
+      const rp = AV_RISK[avSettingsRisk];
       const mult = Number(av.multiplier || 1);
-      const tgt = Number(s.settings.avTarget || 2);
-      $('issueNumber').textContent = av.roundId ? ('Aviator #' + String(av.roundId).slice(-6)) : 'Aviator';
+      const tgt = Number(av.plannedTarget || av.plannedRisk && (AV_RISK[av.plannedRisk] || rp).cap || rp.cap);
       const stage = av.stageName || 'WAITING';
+      const lr = av.lastRound;
+      const crashed = stage === 'WAITING' && lr && !lr.won;
+      $('issueNumber').textContent = av.roundId ? ('Aviator #' + String(av.roundId).slice(-6)) : 'Aviator';
       phaseEl.textContent = stage;
       phaseEl.classList.toggle('live', stage === 'BETTING' || stage === 'FLYING');
       phaseEl.classList.toggle('warn', stage === 'WAITING');
-      if (stage === 'FLYING' || stage === 'BETTING') {
-        $('remainSec').textContent = mult.toFixed(2) + 'x';
-        $('ringUnit').textContent = stage === 'BETTING' ? 'betting · ' + Math.max(0, Math.ceil((av.timeLeft || 0) / 1000)) + 's' : 'flying';
+      const remEl = $('remainSec');
+      if (stage === 'FLYING') {
+        remEl.textContent = mult.toFixed(2) + 'x';
+        remEl.classList.remove('crashed');
+        $('ringUnit').textContent = av.plannedTarget ? ('plan ' + Number(av.plannedTarget).toFixed(2) + 'x') : 'flying';
+        const p = Math.max(0, Math.min(1, mult / Math.max(tgt, 1.01)));
+        ring.style.strokeDashoffset = String(326.7 * (1 - p));
+      } else if (stage === 'BETTING') {
+        remEl.textContent = mult.toFixed(2) + 'x';
+        remEl.classList.remove('crashed');
+        $('ringUnit').textContent = 'betting · ' + Math.max(0, Math.ceil((av.timeLeft || 0) / 1000)) + 's';
         const p = Math.max(0, Math.min(1, mult / Math.max(tgt, 1.01)));
         ring.style.strokeDashoffset = String(326.7 * (1 - p));
       } else {
-        const remain = Math.max(0, Math.ceil((av.timeLeft || 0) / 1000));
-        $('remainSec').textContent = remain ? String(remain).padStart(2, '0') : '--';
-        $('ringUnit').textContent = 'sec left';
+        remEl.textContent = crashed ? Number(lr.crashX || 0).toFixed(2) + 'x' : '--';
+        remEl.classList.toggle('crashed', !!crashed);
+        $('ringUnit').textContent = crashed ? 'crashed · waiting' : 'waiting next round';
         ring.style.strokeDashoffset = String(326.7);
       }
       ring.classList.toggle('locked', stage === 'BETTING');
       ring.classList.toggle('drawing', stage === 'FLYING');
+      ring.classList.toggle('crash', !!crashed);
     } else {
       $('issueNumber').textContent = cur.issueNumber || '—';
       const remainMs = cur.endTime ? Math.max(0, cur.endTime - Date.now()) : 0;
       const remain = Math.max(0, Math.ceil(remainMs / 1000));
       $('remainSec').textContent = remain ? String(remain).padStart(2, '0') : '--';
+      $('remainSec').classList.remove('crashed');
       $('ringUnit').textContent = 'sec left';
       const phase = cur.phase || 'WAITING';
       phaseEl.textContent = phase;
@@ -552,13 +585,15 @@
     if (isAv) {
       const av = s.aviator || {};
       const hist = Array.isArray(av.history) ? av.history.slice(0, 15) : [];
-      const tgt = Number(s.settings.avTarget || 2);
+      const rp = AV_RISK[avSettingsRisk];
       if (hist.length) {
         rl.innerHTML = hist.map(x => {
-          const hit = Number(x.maxMultiplier) >= tgt;
+          const m = Number(x.maxMultiplier || 0);
+          const hit = x.won !== undefined ? !!x.won : (m >= Number(x.target || rp.cap));
+          const tgtTxt = x.target ? ('tgt ' + Number(x.target).toFixed(2) + 'x') : ('cap ' + rp.cap.toFixed(2) + 'x');
           return '<div class="res-item"><div class="res-issue">…' + String(x.roundId || '').slice(-5) + '</div>' +
-            '<div class="res-mult ' + (hit ? 'hit' : 'miss') + '">' + Number(x.maxMultiplier || 0).toFixed(2) + 'x</div>' +
-            '<div class="res-tags"><div class="res-tag ' + (hit ? 'green' : 'red') + '">' + (hit ? 'TARGET HIT' : 'CRASHED') + '</div></div></div>';
+            '<div class="res-mult ' + (hit ? 'hit' : 'miss') + '" title="' + tgtTxt + '">' + m.toFixed(2) + 'x</div>' +
+            '<div class="res-tags"><div class="res-tag ' + (hit ? 'green' : 'red') + '">' + (x.won === undefined ? tgtTxt.toUpperCase() : (hit ? 'CASHED OUT' : 'CRASHED')) + '</div></div></div>';
         }).join('');
       } else {
         rl.innerHTML = '<div class="empty" style="grid-column:1/-1">No Aviator rounds loaded yet.</div>';
@@ -623,30 +658,71 @@
   function renderAviator(s, running) {
     const av = s.aviator || {};
     const g = s.game || {};
-    const tgt = Number(s.settings.avTarget || 2);
+    const riskKey = AV_RISK[av.risk || s.settings.avRisk] ? (av.risk || s.settings.avRisk) : 'mid';
+    const rp = AV_RISK[riskKey];
+    const stage = av.stageName || 'WAITING';
     const mult = Number(av.multiplier || 1);
-    $('avSub').textContent = 'Spribe · ' + (g.site === 'dkwin' ? 'DK Win' : 'BDT Game') + ' · auto-bet ৳' + Number(s.settings.avAmount || 10) + ' @ ' + tgt.toFixed(2) + 'x';
+    const lr = av.lastRound;
+    const plan = av.plannedTarget != null ? Number(av.plannedTarget) : null;
+    const refTarget = plan || rp.cap;
+    const crashed = stage === 'WAITING' && lr && !lr.won;
+    const wonLast = stage === 'WAITING' && lr && lr.won;
+
+    // dynamic state on the panel (drives glow + animations)
+    $('avPanel').dataset.state = stage === 'FLYING' ? 'fly'
+      : (stage === 'BETTING' ? 'bet' : (crashed ? 'crash' : (wonLast ? 'win' : 'wait')));
+
+    $('avSub').textContent = 'Spribe · ' + (g.site === 'dkwin' ? 'DK Win' : 'BDT Game') + ' · Smart Trade ' + rp.label + ' risk (cap ' + rp.cap.toFixed(2) + 'x) · ৳' + Number(s.settings.avAmount || 10) + '/round';
     const conn = $('avConn');
     if (av.ready) { conn.textContent = 'LIVE'; conn.className = 'pill live'; }
     else if (av.connected) { conn.textContent = 'CONNECTING'; conn.className = 'pill warn'; }
     else { conn.textContent = 'OFFLINE'; conn.className = 'pill warn'; }
-    const stage = av.stageName || 'WAITING';
     const st = $('avStage');
     st.textContent = stage;
     st.className = 'pill ' + ((stage === 'BETTING' || stage === 'FLYING') ? 'live' : 'warn');
-    $('avRound').textContent = av.roundId ? ('Round #' + String(av.roundId).slice(-6)) : 'Round —';
+    $('avRound').textContent = av.roundId
+      ? ('Round #' + String(av.roundId).slice(-6) + (plan ? ' · plan ' + plan.toFixed(2) + 'x' : ''))
+      : 'Round —';
+
+    // big display: plan number at round start → live multiplier in flight → result on round end (red crash / green cashout)
     const mEl = $('avMult');
-    mEl.textContent = mult.toFixed(2) + 'x';
-    mEl.classList.toggle('over', mult >= tgt);
-    mEl.classList.toggle('flying', stage === 'FLYING');
-    $('avTargetLabel').textContent = tgt.toFixed(2) + 'x';
+    mEl.classList.remove('over', 'flying', 'plan', 'crashed', 'won', 'waiting');
+    if (stage === 'BETTING') {
+      if (plan) {
+        mEl.textContent = plan.toFixed(2) + 'x';
+        mEl.classList.add('plan');
+      } else {
+        mEl.textContent = '1.00x';
+      }
+    } else if (stage === 'FLYING') {
+      mEl.textContent = mult.toFixed(2) + 'x';
+      mEl.classList.add('flying');
+      if (mult >= refTarget) mEl.classList.add('over');
+    } else if (crashed) {
+      mEl.textContent = Number(lr.crashX || 0).toFixed(2) + 'x';
+      mEl.classList.add('crashed');
+    } else if (wonLast) {
+      mEl.textContent = Number(lr.multiplier || 0).toFixed(2) + 'x';
+      mEl.classList.add('won');
+    } else {
+      mEl.textContent = '—';
+      mEl.classList.add('waiting');
+    }
+
+    $('avTargetLabel').textContent = plan != null ? plan.toFixed(2) + 'x' : '—';
+    $('avRiskLabel').textContent = 'SMART ' + rp.label + ' ≤' + rp.cap.toFixed(2) + 'x';
     $('avTime').textContent = stage === 'BETTING'
-      ? ('betting closes in ' + Math.max(0, Math.ceil((av.timeLeft || 0) / 1000)) + 's')
-      : (stage === 'FLYING' ? 'in flight' : 'waiting next round');
-    const pct = Math.max(0, Math.min(100, Math.round((mult / Math.max(tgt, 1.01)) * 100)));
+      ? (plan ? 'plan locked · betting closes in ' + Math.max(0, Math.ceil((av.timeLeft || 0) / 1000)) + 's' : 'betting closes in ' + Math.max(0, Math.ceil((av.timeLeft || 0) / 1000)) + 's')
+      : (stage === 'FLYING' ? 'in flight · cashout @ ' + (plan != null ? plan.toFixed(2) : '—') + 'x' : (crashed ? 'crashed · waiting next round' : (wonLast ? 'cashed out · waiting next round' : 'waiting...')));
+
     const bar = $('avBar');
+    let pct = 0;
+    if (stage === 'BETTING') pct = plan ? 100 : 0;
+    else if (stage === 'FLYING') pct = Math.max(0, Math.min(100, Math.round((mult / Math.max(refTarget, 1.01)) * 100)));
+    else if (wonLast) pct = 100;
     bar.style.width = pct + '%';
-    bar.classList.toggle('hit', mult >= tgt);
+    bar.classList.toggle('hit', stage === 'FLYING' ? mult >= refTarget : (stage === 'BETTING' && !!plan) || !!wonLast);
+    bar.classList.toggle('crash', !!crashed);
 
     const act = av.activeBet;
     const bs = $('avBetState');
@@ -657,18 +733,22 @@
         bs.className = 'av-status-title good';
         bd.textContent = 'Bet ' + fmt(act.amount) + ' · target ' + Number(act.target).toFixed(2) + 'x · payout ' + fmt(act.winAmount || 0);
       } else {
-        bs.textContent = 'Bet live · ' + fmt(act.amount) + ' @ ' + Number(act.target).toFixed(2) + 'x';
+        bs.textContent = 'Bet live · ' + fmt(act.amount) + ' → cashout ' + Number(act.target).toFixed(2) + 'x';
         bs.className = 'av-status-title live';
         bd.textContent = 'Waiting for multiplier to reach ' + Number(act.target).toFixed(2) + 'x — auto cashout armed.';
       }
     } else if (running && stage === 'BETTING') {
-      bs.textContent = 'Placing bet for this round…';
+      bs.textContent = plan != null ? ('Betting ' + fmt(s.settings.avAmount || 10) + ' · plan ' + plan.toFixed(2) + 'x…') : 'Placing bet for this round…';
       bs.className = 'av-status-title live';
-      bd.textContent = fmt(s.settings.avAmount || 10) + ' @ ' + tgt.toFixed(2) + 'x';
+      bd.textContent = 'Smart Trade ' + rp.label + ' risk · target picked from recent market history under ' + rp.cap.toFixed(2) + 'x cap.';
+    } else if (running && stage === 'FLYING') {
+      bs.textContent = 'In flight · waiting cashout @ ' + (plan != null ? plan.toFixed(2) : '—') + 'x';
+      bs.className = 'av-status-title live';
+      bd.textContent = 'Plane is flying at ' + mult.toFixed(2) + 'x.';
     } else if (running) {
-      bs.textContent = 'Waiting for next betting window…';
-      bs.className = 'av-status-title';
-      bd.textContent = 'Next round: ' + fmt(s.settings.avAmount || 10) + ' @ ' + tgt.toFixed(2) + 'x';
+      bs.textContent = 'WAITING — next round soon…';
+      bs.className = 'av-status-title waiting';
+      bd.textContent = 'Next round: ' + fmt(s.settings.avAmount || 10) + ' · Smart Trade ' + rp.label + ' risk (cap ' + rp.cap.toFixed(2) + 'x) — new plan target will show when betting opens.';
     } else if (!av.ready) {
       bs.textContent = av.lastError ? ('Connection issue: ' + esc(av.lastError)) : 'Connecting to Aviator…';
       bs.className = 'av-status-title';
@@ -676,21 +756,23 @@
     } else {
       bs.textContent = 'Bot stopped';
       bs.className = 'av-status-title';
-      bd.textContent = 'Press Start auto-trade to bet every round and cash out at ' + tgt.toFixed(2) + 'x.';
+      bd.textContent = 'Press Start auto-trade to run Smart Trade (' + rp.label + ' risk, dynamic cashout under ' + rp.cap.toFixed(2) + 'x).';
     }
-    const lr = av.lastRound;
     $('avLast').textContent = lr
-      ? ('Last round #' + String(lr.roundId || '').slice(-6) + ' · ' + (lr.won ? 'cashed ' + Number(lr.multiplier || 0).toFixed(2) + 'x' : 'crashed ' + Number(lr.crashX || 0).toFixed(2) + 'x') + ' · P&L ' + (Number(lr.pnl) >= 0 ? '+' : '') + fmt(lr.pnl || 0))
+      ? ('Last round #' + String(lr.roundId || '').slice(-6) + ' · plan ' + Number(lr.target || 0).toFixed(2) + 'x · ' + (lr.won ? 'cashed ' + Number(lr.multiplier || 0).toFixed(2) + 'x' : 'crashed ' + Number(lr.crashX || 0).toFixed(2) + 'x') + ' · P&L ' + (Number(lr.pnl) >= 0 ? '+' : '') + fmt(lr.pnl || 0))
       : 'No settled rounds yet.';
 
     const hist = Array.isArray(av.history) ? av.history.slice(0, 12) : [];
     const hEl = $('avHistory');
     if (hist.length) {
-      const hits = hist.filter(x => Number(x.maxMultiplier) >= tgt).length;
-      $('avHistNote').textContent = hist.length + ' rounds · target hit ' + hits + ' / ' + hist.length;
+      const withMeta = hist.filter(x => x.won !== undefined);
+      const hits = withMeta.filter(x => x.won).length;
+      $('avHistNote').textContent = hist.length + ' rounds' + (withMeta.length ? ' · our bets ' + hits + ' win / ' + (withMeta.length - hits) + ' loss' : '');
       hEl.innerHTML = hist.map(x => {
         const m = Number(x.maxMultiplier || 0);
-        return '<span class="av-chip ' + (m >= tgt ? 'hit' : 'miss') + '">' + m.toFixed(2) + 'x</span>';
+        const hit = x.won !== undefined ? !!x.won : m >= rp.cap;
+        const tip = x.target ? ('plan ' + Number(x.target).toFixed(2) + 'x') : ('cap ' + rp.cap.toFixed(2) + 'x');
+        return '<span class="av-chip ' + (hit ? 'hit' : 'miss') + (x.won !== undefined ? ' ours' : '') + '" title="' + tip + '">' + m.toFixed(2) + 'x</span>';
       }).join('');
     } else {
       $('avHistNote').textContent = '—';
@@ -871,7 +953,7 @@
 
   async function init() {
     // clear stale dirty flag when inputs lose focus so remote settings can re-sync
-    ['cfgProvider', 'cfgAmount', 'cfgAvAmount', 'cfgAvTarget', 'cfgMode', 'cfgStrategy', 'cfgStopLoss', 'cfgStopProfit'].forEach(id => {
+    ['cfgProvider', 'cfgAmount', 'cfgAvAmount', 'cfgMode', 'cfgStrategy', 'cfgStopLoss', 'cfgStopProfit'].forEach(id => {
       $(id).addEventListener('blur', () => { settingsDirty = false; });
     });
     const r = await api('/api/state');

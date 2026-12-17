@@ -279,7 +279,7 @@
       <div class="av-mult-box">
         <div class="av-round" id="avRound">Round —</div>
         <div class="av-mult" id="avMult">1.00x</div>
-        <div class="av-target-line">Target <b id="avTargetLabel">2.00x</b> · <span id="avTime">—</span></div>
+        <div class="av-target-line">Plan <b id="avTargetLabel">—</b> · <b id="avRiskLabel" class="av-risk-tag">SMART</b> · <span id="avTime">—</span></div>
         <div class="av-bar"><span id="avBar"></span></div>
       </div>
       <div class="av-status-box">
@@ -346,17 +346,17 @@
             <span class="field-label">Aviator Stake (৳)</span>
             <input id="cfgAvAmount" type="number" min="10" step="1" value="10">
           </label>
-          <label class="field av-field hidden">
-            <span class="field-label">Auto Cashout Target (×)</span>
-            <input id="cfgAvTarget" type="number" min="1.01" max="100" step="0.01" value="2">
-          </label>
+          <div class="field av-field hidden">
+            <span class="field-label">Smart Trade Risk</span>
+            <input id="cfgAvRisk" type="hidden" value="mid">
+            <div class="av-risk" id="avRiskBtns">
+              <button type="button" class="av-risk-btn" data-av-risk="low"><b>LOW</b><small>≤ 2.00x</small></button>
+              <button type="button" class="av-risk-btn" data-av-risk="mid"><b>MID</b><small>≤ 3.50x</small></button>
+              <button type="button" class="av-risk-btn" data-av-risk="high"><b>HIGH</b><small>≤ 5.00x</small></button>
+            </div>
+          </div>
           <div class="av-presets av-field hidden span2" id="avPresets">
-            <button type="button" class="btn btn-ghost btn-xs" data-av-target="1.5">1.5x</button>
-            <button type="button" class="btn btn-ghost btn-xs" data-av-target="2">2x</button>
-            <button type="button" class="btn btn-ghost btn-xs" data-av-target="3">3x</button>
-            <button type="button" class="btn btn-ghost btn-xs" data-av-target="5">5x</button>
-            <button type="button" class="btn btn-ghost btn-xs" data-av-target="10">10x</button>
-            <span class="field-hint">Bot bets every round and cashes out at/above target — high target = high risk.</span>
+            <span class="field-hint"><b>Smart Trade:</b> protita round e market history dekhe cap er vitore ekta cashout target bache (exact fixed number na) — round ses hole waiting, notun round shuru hole plan target show korbe, crash hole red.</span>
           </div>
           <label class="field">
             <span class="field-label">Stop Loss (৳)</span>
