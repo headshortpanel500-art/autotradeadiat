@@ -42,6 +42,7 @@
     if (!force) {
       const st = (state && state.settings) || {};
       if (String(st.strategy || '') !== 'ai' || st.aiVoice === false) return false;
+      if (liveWanted) return false;
     }
     try {
       loadVoices();
@@ -95,8 +96,12 @@
     return String(t == null ? '' : t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   }
 
-  // ---------- Gemini Live Talk: mic PCM16 16k -> server proxy -> Gemini Live -> 24k PCM speaker ----------
-  let live = null;
+  // ---------- Gemini Live Talk: one persistent socket, continuous real-time mic + natural Bangla replies ----------
+  let live = null;           // current browser socket attempt
+  let liveWanted = false;    // true from Start until Stop (auto-reconnect stays on)
+  let livePlayCtx = null;    // shared playback AudioContext for the whole conversation
+  let liveRetryTimer = null;
+  let liveRetryMs = 500;
   function ltLog(text, cls) {
     const box = $('liveTalkLog');
     if (!box) return null;
@@ -128,12 +133,18 @@
   }
   function stopLivePlayback(obj) {
     if (!obj) return;
-    try { obj.sources.forEach(src => { try { src.stop(); } catch (e) { /* ignore */ } }); } catch (e) { /* ignore */ }
-    try { obj.sources.clear(); } catch (e) { /* ignore */ }
+    if (obj.sources) {
+      for (const src of Array.from(obj.sources)) {
+        try { src.onended = null; src.stop(); } catch (e) { /* ignore */ }
+        try { src.disconnect(); } catch (e) { /* ignore */ }
+      }
+      obj.sources.clear();
+    }
     obj.nextAt = 0;
   }
   function playLivePcm(obj, b64) {
-    if (!obj || !obj.playCtx || !b64) return;
+    const ctx = (obj && (obj.playCtx || livePlayCtx)) || livePlayCtx;
+    if (!ctx || ctx.state === 'closed' || !b64) return;
     let bin;
     try { bin = atob(b64); } catch (e) { return; }
     const len = bin.length;
@@ -145,17 +156,19 @@
     const f32 = new Float32Array(n);
     for (let i = 0; i < n; i++) f32[i] = dv.getInt16(i * 2, true) / 32768;
     try {
-      if (obj.playCtx.state === 'suspended') obj.playCtx.resume().catch(() => {});
-      const buf = obj.playCtx.createBuffer(1, n, 24000);
+      if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+      const buf = ctx.createBuffer(1, n, 24000);
       buf.copyToChannel(f32, 0);
-      const src = obj.playCtx.createBufferSource();
+      const src = ctx.createBufferSource();
       src.buffer = buf;
-      src.connect(obj.playCtx.destination);
-      const at = Math.max(obj.playCtx.currentTime + 0.03, obj.nextAt || 0);
+      src.connect(ctx.destination);
+      const now = ctx.currentTime;
+      let at = Math.max(now + 0.05, obj.nextAt || 0);
+      if (at - now > 0.9) at = now + 0.05;
       src.start(at);
       obj.nextAt = at + buf.duration;
       obj.sources.add(src);
-      src.onended = () => { try { obj.sources.delete(src); } catch (e) { /* ignore */ } };
+      src.onended = () => { try { obj.sources.delete(src); } catch (e) { /* ignore */ } try { src.disconnect(); } catch (e) { /* ignore */ } };
     } catch (e) { /* ignore audio errors */ }
   }
   function handleLiveMessage(obj, data) {
@@ -165,19 +178,40 @@
     let msg = null;
     try { msg = JSON.parse(data); } catch (e) { return; }
     if (!msg || typeof msg !== 'object') return;
+    if (msg.type === 'pong') return;
     if (msg.type === 'status') {
-      if (msg.msg) { setLiveStatus(msg.state === 'closed' ? msg.msg : msg.msg); ltLog(msg.msg, 'status'); }
+      const st = String(msg.state || '');
+      if (msg.msg) setLiveStatus(msg.msg);
+      if (st === 'reconnecting' || st === 'connecting' || st === 'setup') {
+        if (st === 'reconnecting') {
+          stopLivePlayback(obj);
+          obj.ready = false;
+          obj.curUserEl = null;
+          obj.curAiEl = null;
+        }
+        return;
+      }
+      if (msg.msg && st !== 'ready') ltLog(msg.msg, 'status');
       return;
     }
     if (msg.type === 'error') {
       setLiveStatus(msg.msg || 'Live voice error');
       ltLog(msg.msg || 'Live voice error', 'status');
+      obj.fatal = true;
+      liveWanted = false;
       return;
     }
     if (msg.setupComplete) {
       obj.ready = true;
       setLiveStatus('Live · Bangla te kotha bolo');
-      ltLog('Live Talk ready — ekhon Bangla te kotha bolo.', 'status');
+      if (!obj.everReady) {
+        obj.everReady = true;
+        ltLog('Live Talk ready — ekhon Bangla te kotha bolo.', 'status');
+      }
+      return;
+    }
+    if (msg.goAway) {
+      setLiveStatus('Live session refresh hocche…');
       return;
     }
     if (msg.error) {
@@ -188,7 +222,8 @@
     }
     const sc = msg.serverContent;
     if (!sc) return;
-    if (sc.interrupted) {
+    const interrupted = !!sc.interrupted;
+    if (interrupted) {
       stopLivePlayback(obj);
       obj.curAiEl = null;
     }
@@ -207,8 +242,9 @@
           if (!obj.curAiEl) obj.curAiEl = ltLog('', 'ai');
           if (obj.curAiEl) obj.curAiEl.textContent += part.text;
         }
-        if (part.inlineData && part.inlineData.data && /audio\/pcm/i.test(String(part.inlineData.mimeType || ''))) {
-          playLivePcm(obj, part.inlineData.data);
+        const inl = part.inlineData;
+        if (!interrupted && inl && inl.data && (!inl.mimeType || /audio/i.test(String(inl.mimeType)))) {
+          playLivePcm(obj, inl.data);
         }
       }
     }
@@ -225,7 +261,9 @@
     if (live !== obj) { try { stream.getTracks().forEach(t => t.stop()); } catch (e) { /* ignore */ } return; }
     obj.stream = stream;
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
-    const capCtx = new AudioCtx();
+    let capCtx;
+    try { capCtx = new AudioCtx({ sampleRate: 16000, channelCount: 1, latencyHint: 'interactive' }); }
+    catch (e) { capCtx = new AudioCtx(); }
     obj.capCtx = capCtx;
     if (capCtx.state === 'suspended') capCtx.resume().catch(() => {});
     const srcNode = capCtx.createMediaStreamSource(stream);
@@ -246,72 +284,115 @@
     proc.connect(mute);
     mute.connect(capCtx.destination);
   }
-  function cleanupLive(obj) {
+  function teardownLiveResources(obj) {
     if (!obj) return;
-    if (live === obj) live = null;
+    if (obj.heartbeat) { try { clearInterval(obj.heartbeat); } catch (e) { /* ignore */ } obj.heartbeat = null; }
     stopLivePlayback(obj);
-    try { obj.proc && (obj.proc.onaudioprocess = null); obj.proc && obj.proc.disconnect(); } catch (e) { /* ignore */ }
-    try { obj.srcNode && obj.srcNode.disconnect(); } catch (e) { /* ignore */ }
-    try { obj.stream && obj.stream.getTracks().forEach(t => { try { t.stop(); } catch (e) { /* ignore */ } }); } catch (e) { /* ignore */ }
-    try { obj.capCtx && obj.capCtx.close(); } catch (e) { /* ignore */ }
-    try { obj.playCtx && obj.playCtx.close(); } catch (e) { /* ignore */ }
-    const btn = $('liveTalkBtn');
-    if (btn) { btn.textContent = 'Start Live Talk'; btn.classList.remove('on'); }
-    setLiveStatus('mic off · natural Bangla voice chat');
+    try { if (obj.proc) { obj.proc.onaudioprocess = null; obj.proc.disconnect(); } } catch (e) { /* ignore */ }
+    try { if (obj.srcNode) obj.srcNode.disconnect(); } catch (e) { /* ignore */ }
+    try { if (obj.stream) obj.stream.getTracks().forEach(t => { try { t.stop(); } catch (e) { /* ignore */ } }); } catch (e) { /* ignore */ }
+    try { if (obj.capCtx && obj.capCtx.state !== 'closed') obj.capCtx.close(); } catch (e) { /* ignore */ }
+    obj.proc = null; obj.srcNode = null; obj.stream = null; obj.capCtx = null;
+    obj.ready = false;
+    obj.curUserEl = null;
+    obj.curAiEl = null;
   }
-  function stopLiveTalk() {
-    if (!live) return;
-    const obj = live;
-    cleanupLive(obj);
-    try { obj.ws && obj.ws.close(); } catch (e) { /* ignore */ }
+  function scheduleLiveReconnect() {
+    if (!liveWanted || liveRetryTimer) return;
+    const delay = liveRetryMs;
+    liveRetryMs = Math.min(Math.round(liveRetryMs * 1.7), 4000);
+    liveRetryTimer = setTimeout(() => { liveRetryTimer = null; openLiveSocket(); }, delay);
   }
-  function startLiveTalk() {
-    if (live) { stopLiveTalk(); return; }
-    if (!('WebSocket' in window)) { setLiveStatus('WebSocket not supported'); ltLog('ei browser e Live Talk cholbe na.', 'status'); return; }
+  function openLiveSocket() {
+    if (!liveWanted || live) return;
+    if (!('WebSocket' in window)) { liveWanted = false; setLiveStatus('WebSocket not supported'); ltLog('ei browser e Live Talk cholbe na.', 'status'); return; }
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
-    let playCtx = null;
-    try { playCtx = new AudioCtx(); if (playCtx.state === 'suspended') playCtx.resume().catch(() => {}); } catch (e) { /* ignore */ }
+    if (!livePlayCtx) {
+      try { livePlayCtx = new AudioCtx({ latencyHint: 'interactive' }); }
+      catch (e1) { try { livePlayCtx = new AudioCtx(); } catch (e2) { livePlayCtx = null; } }
+      if (!livePlayCtx) {
+        liveWanted = false;
+        setLiveStatus('Audio not supported in this browser');
+        return;
+      }
+      if (livePlayCtx.state === 'suspended') livePlayCtx.resume().catch(() => {});
+    }
     const tok = authToken();
     const proto = location.protocol === 'https:' ? 'wss://' : 'ws://';
     let ws;
     try {
       ws = new WebSocket(proto + location.host + '/api/live/voice?token=' + encodeURIComponent(tok));
     } catch (e) {
-      try { if (playCtx) playCtx.close(); } catch (x) { /* ignore */ }
-      setLiveStatus('Could not open Live Talk');
+      setLiveStatus('Reconnecting live voice…');
+      scheduleLiveReconnect();
       return;
     }
     ws.binaryType = 'arraybuffer';
     const obj = {
-      ws, playCtx, sources: new Set(), nextAt: 0, ready: false,
-      stream: null, capCtx: null, proc: null, srcNode: null, curUserEl: null, curAiEl: null
+      ws, playCtx: livePlayCtx, sources: new Set(), nextAt: 0, ready: false, everReady: false,
+      heartbeat: null, stream: null, capCtx: null, proc: null, srcNode: null, curUserEl: null, curAiEl: null
     };
     live = obj;
     const btn = $('liveTalkBtn');
     if (btn) { btn.textContent = 'Stop Live Talk'; btn.classList.add('on'); }
     setLiveStatus('Connecting to Gemini Live…');
-    ltLog('Live Talk connecting…', 'status');
     ws.onopen = async () => {
       if (live !== obj) return;
+      liveRetryMs = 500;
       setLiveStatus('Connected · mic starting…');
+      try {
+        obj.heartbeat = setInterval(() => {
+          if (live !== obj || !obj.ws || obj.ws.readyState !== 1) return;
+          try { obj.ws.send(JSON.stringify({ type: 'ping' })); } catch (e) { /* ignore */ }
+        }, 20000);
+      } catch (e) { /* ignore */ }
       try {
         await startLiveCapture(obj);
       } catch (e) {
+        if (live !== obj) return;
         ltLog('Mic off: ' + (e && e.message ? e.message : e) + ' — nicher box e text likhe o kotha bolte paro.', 'status');
         setLiveStatus('Mic off · text chat ready');
       }
     };
     ws.onmessage = ev => { if (live === obj) handleLiveMessage(obj, ev.data); };
-    ws.onerror = () => {
-      if (live !== obj) return;
-      ltLog('Live Talk connection error.', 'status');
-      setLiveStatus('Connection error');
-    };
+    ws.onerror = () => { if (live === obj) setLiveStatus('Connection error · auto reconnect hocche…'); };
     ws.onclose = ev => {
       if (live !== obj) return;
-      ltLog('Live Talk closed' + (ev && ev.code ? ' (' + ev.code + ')' : '') + '.', 'status');
-      cleanupLive(obj);
+      teardownLiveResources(obj);
+      live = null;
+      if (liveWanted) {
+        setLiveStatus('Reconnecting live voice…');
+        if (obj.everReady) ltLog('Live voice reconnect hocche…', 'status');
+        scheduleLiveReconnect();
+      } else {
+        if (livePlayCtx) { try { livePlayCtx.close(); } catch (e) { /* ignore */ } livePlayCtx = null; }
+        if (btn) { btn.textContent = 'Start Live Talk'; btn.classList.remove('on'); }
+        if (!obj.fatal) setLiveStatus('mic off · natural Bangla voice chat');
+      }
     };
+  }
+  function stopLiveTalk() {
+    liveWanted = false;
+    if (liveRetryTimer) { clearTimeout(liveRetryTimer); liveRetryTimer = null; }
+    const obj = live;
+    live = null;
+    if (obj) {
+      teardownLiveResources(obj);
+      try { if (obj.ws) obj.ws.close(1000, 'user stopped'); } catch (e) { /* ignore */ }
+    }
+    if (livePlayCtx) { try { livePlayCtx.close(); } catch (e) { /* ignore */ } livePlayCtx = null; }
+    const btn = $('liveTalkBtn');
+    if (btn) { btn.textContent = 'Start Live Talk'; btn.classList.remove('on'); }
+    setLiveStatus('mic off · natural Bangla voice chat');
+  }
+  function startLiveTalk() {
+    if (liveWanted) { stopLiveTalk(); return; }
+    if (!('WebSocket' in window)) { setLiveStatus('WebSocket not supported'); ltLog('ei browser e Live Talk cholbe na.', 'status'); return; }
+    if (typeof speechSynthesis !== 'undefined') { try { speechSynthesis.cancel(); } catch (e) { /* ignore */ } }
+    liveWanted = true;
+    liveRetryMs = 500;
+    ltLog('Live Talk connecting…', 'status');
+    openLiveSocket();
   }
   function sendLiveText() {
     const inp = $('liveTalkText');
@@ -494,7 +575,7 @@
     settingsDirty = false;
     lastSessionId = null;
     lastVoiceSeq = null;
-    if (live) stopLiveTalk();
+    if (liveWanted || live) stopLiveTalk();
     if (typeof speechSynthesis !== 'undefined') { try { speechSynthesis.cancel(); } catch (e) { /* ignore */ } }
     $('liveTalkLog').innerHTML = '';
     setLiveStatus('mic off · natural Bangla voice chat');
@@ -717,14 +798,14 @@
     $('aiVoiceState').textContent = s.settings.aiVoice !== false ? 'on · Gemini speaks before & after each trade' : 'off · voice muted';
     const showTalk = !isAv && String(s.settings.strategy || '') === 'ai';
     $('liveTalkWrap').classList.toggle('hidden', !showTalk);
-    if (!showTalk && live) stopLiveTalk();
+    if (!showTalk && (liveWanted || live)) stopLiveTalk();
     // speak each newly pushed Gemini voice line exactly once (first snapshot only records seq)
     const v = ai.voice || {};
     const vSeq = Number(v.seq || 0);
     if (lastVoiceSeq === null) lastVoiceSeq = vSeq;
     else if (vSeq > lastVoiceSeq) {
       lastVoiceSeq = vSeq;
-      if (s.settings.aiVoice !== false && String(s.settings.strategy || '') === 'ai') speakText(v.line);
+      if (s.settings.aiVoice !== false && String(s.settings.strategy || '') === 'ai' && !liveWanted) speakText(v.line);
     }
     const famTxt = s.settings.mode === 'color' ? 'RED / GREEN' : 'BIG / SMALL';
     const stratRaw = s.settings.strategy || 'smart';

@@ -560,7 +560,7 @@ const server = http.createServer((req, res) => {
 // The Gemini key never reaches the browser; browser authenticates with its normal app token.
 const LIVE_MODEL = process.env.GEMINI_LIVE_MODEL || 'gemini-3.1-flash-live-preview';
 const LIVE_VOICE = process.env.GEMINI_LIVE_VOICE || 'Kore';
-const LIVE_WS_BASE = 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent';
+const LIVE_WS_BASE = process.env.GEMINI_LIVE_WS_BASE || 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent';
 
 function liveModelName(name) {
   const m = String(name || LIVE_MODEL).trim();
@@ -617,120 +617,144 @@ function setupLiveSocket(ws, eng, url) {
   const ai = eng.aiTrader();
   const key = String((ai && ai.key) || process.env.GEMINI_API_KEY || '').trim();
   if (!key) {
-    try { ws.send(JSON.stringify({ type: 'error', msg: 'Gemini API key missing — paste a key in AI trade first.' })); ws.close(); } catch (e) { /* ignore */ }
+    try { ws.send(JSON.stringify({ type: 'error', msg: 'Gemini API key missing — paste a key in AI trade first.' })); ws.close(4001, 'missing key'); } catch (e) { /* ignore */ }
     return;
   }
   const model = liveModelName(url.searchParams.get('model') || LIVE_MODEL);
   const voice = String(url.searchParams.get('voice') || LIVE_VOICE || 'Kore').slice(0, 32);
   let upstream = null;
-  let closed = false;
-  const pending = [];
+  let upstreamReady = false;
+  let clientClosed = false;
+  let retryTimer = null;
+  let retryMs = 600;
+  let hadReady = false;
+  let lastErr = '';
   const sendBrowser = obj => { try { if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(obj)); } catch (e) { /* ignore */ } };
-  const closeAll = (code, reason) => {
-    if (closed) return;
-    closed = true;
-    try { if (upstream && (upstream.readyState === WebSocket.OPEN || upstream.readyState === WebSocket.CONNECTING)) upstream.close(); } catch (e) { /* ignore */ }
-    try { if (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING) ws.close(code || 1000, String(reason || '').slice(0, 120)); } catch (e) { /* ignore */ }
+  const dropUpstream = () => {
+    const u = upstream;
+    upstream = null;
+    upstreamReady = false;
+    if (!u) return;
+    try { if (u.readyState === WebSocket.OPEN || u.readyState === WebSocket.CONNECTING) u.close(); } catch (e) { /* ignore */ }
   };
-  const flush = () => {
-    if (!upstream || upstream.readyState !== WebSocket.OPEN) return;
-    while (pending.length) {
-      const m = pending.shift();
-      try { upstream.send(m); } catch (e) { break; }
-    }
+  const scheduleReconnect = () => {
+    if (clientClosed || retryTimer) return;
+    const delay = retryMs;
+    retryMs = Math.min(Math.round(retryMs * 1.7), 5000);
+    sendBrowser({ type: 'status', state: 'reconnecting', msg: 'Gemini Live reconnecting…' + (lastErr ? ' (' + lastErr.slice(0, 120) + ')' : '') });
+    retryTimer = setTimeout(() => { retryTimer = null; connectUpstream(); }, delay);
   };
 
-  sendBrowser({ type: 'status', state: 'connecting', model, msg: 'Connecting to Gemini Live…' });
-  try {
-    upstream = new WebSocket(LIVE_WS_BASE + '?key=' + encodeURIComponent(key));
-  } catch (e) {
-    sendBrowser({ type: 'error', msg: 'Could not open Gemini Live connection.' });
-    closeAll(1011, 'connect failed');
-    return;
+  function connectUpstream() {
+    if (clientClosed) return;
+    let u;
+    try {
+      u = new WebSocket(LIVE_WS_BASE + '?key=' + encodeURIComponent(key));
+    } catch (e) {
+      sendBrowser({ type: 'status', state: 'reconnecting', msg: 'Gemini Live connect failed, retrying…' });
+      scheduleReconnect();
+      return;
+    }
+    upstream = u;
+    upstreamReady = false;
+    sendBrowser({ type: 'status', state: hadReady ? 'reconnecting' : 'connecting', model, msg: hadReady ? 'Gemini Live refreshing…' : 'Connecting to Gemini Live…' });
+
+    u.on('open', () => {
+      if (clientClosed || upstream !== u) { try { u.close(); } catch (e) { /* ignore */ } return; }
+      const setup = {
+        setup: {
+          model,
+          generationConfig: {
+            responseModalities: ['AUDIO'],
+            speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } }
+          },
+          systemInstruction: { parts: [{ text: buildLiveInstruction(eng) }] },
+          inputAudioTranscription: {},
+          outputAudioTranscription: {}
+        }
+      };
+      try {
+        u.send(JSON.stringify(setup));
+        sendBrowser({ type: 'status', state: 'setup', model, msg: 'Gemini Live handshake…' });
+      } catch (e) {
+        try { u.close(); } catch (x) { /* ignore */ }
+      }
+    });
+
+    u.on('message', (data) => {
+      if (clientClosed || upstream !== u) return;
+      let text = '';
+      try { text = Buffer.isBuffer(data) ? data.toString('utf8') : String(data); } catch (e) { return; }
+      if (!upstreamReady) {
+        try {
+          const j = JSON.parse(text);
+          if (j && j.setupComplete) {
+            upstreamReady = true;
+            hadReady = true;
+            retryMs = 600;
+            lastErr = '';
+          }
+          if (j && j.goAway) console.log('[live] upstream goAway: ' + JSON.stringify(j.goAway).slice(0, 160));
+        } catch (e) { /* non-JSON frame */ }
+      }
+      if (ws.readyState === WebSocket.OPEN) {
+        try { ws.send(text); } catch (e) { /* ignore */ }
+      }
+    });
+
+    u.on('error', (err) => {
+      if (upstream !== u) return;
+      const raw = String((err && err.message) || 'Gemini Live connection error');
+      const safe = raw.replace(/key=[^&\s]+/gi, 'key=***');
+      lastErr = safe;
+      console.log('[live] upstream error: ' + safe);
+    });
+
+    u.on('close', (code, reasonBuf) => {
+      if (upstream !== u) return;
+      upstream = null;
+      upstreamReady = false;
+      if (clientClosed) return;
+      const reason = reasonBuf ? String(reasonBuf).slice(0, 160) : '';
+      console.log('[live] upstream closed code=' + code + (reason ? ' reason=' + reason : '') + ' · will reconnect');
+      scheduleReconnect();
+    });
   }
 
-  upstream.on('open', () => {
-    if (closed) { try { upstream.close(); } catch (e) { /* ignore */ } return; }
-    const setup = {
-      setup: {
-        model,
-        generationConfig: {
-          responseModalities: ['AUDIO'],
-          speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } }
-        },
-        systemInstruction: { parts: [{ text: buildLiveInstruction(eng) }] },
-        inputAudioTranscription: {},
-        outputAudioTranscription: {}
-      }
-    };
-    try {
-      upstream.send(JSON.stringify(setup));
-      sendBrowser({ type: 'status', state: 'setup', model, msg: 'Gemini Live handshake…' });
-    } catch (e) {
-      sendBrowser({ type: 'error', msg: 'Gemini Live setup failed.' });
-      closeAll(1011, 'setup failed');
-    }
-  });
-
-  upstream.on('message', (data) => {
-    if (closed) return;
-    let text = '';
-    try { text = Buffer.isBuffer(data) ? data.toString('utf8') : String(data); } catch (e) { return; }
-    // Gemini requires waiting for setupComplete before any realtimeInput/clientContent frame
-    try {
-      const j = JSON.parse(text);
-      if (j && j.setupComplete) flush();
-    } catch (e) { /* non-JSON frame */ }
-    if (ws.readyState === WebSocket.OPEN) {
-      try { ws.send(text); } catch (e) { /* ignore */ }
-    }
-    // forward raw Gemini JSON; browser handles setupComplete/serverContent/transcripts
-  });
-
-  upstream.on('error', (err) => {
-    const raw = String((err && err.message) || 'Gemini Live connection error');
-    const safe = raw.replace(/key=[^&\s]+/gi, 'key=***');
-    console.log('[live] upstream error: ' + safe);
-    sendBrowser({ type: 'error', msg: 'Gemini Live connection error: ' + safe });
-  });
-
-  upstream.on('close', (code, reasonBuf) => {
-    const reason = reasonBuf ? String(reasonBuf).slice(0, 200) : '';
-    if (!closed) {
-      const msg = reason || ('code ' + code);
-      console.log('[live] upstream closed code=' + code + (reason ? ' reason=' + reason : ''));
-      sendBrowser({ type: 'status', state: 'closed', msg: 'Gemini Live closed: ' + msg });
-      // pass through close code so browser can show a useful message
-      closeAll(1000, 'upstream closed');
-    }
-  });
-
   ws.on('message', (data, isBinary) => {
-    if (closed) return;
+    if (clientClosed) return;
     if (isBinary) {
+      // only stream live audio into a ready upstream; drop while connecting so stale speech is never replayed
+      if (!upstream || upstream.readyState !== WebSocket.OPEN || !upstreamReady) return;
       const buf = Buffer.isBuffer(data) ? data : Buffer.from(data);
-      if (!buf.length || buf.length > 96000) return; // guard huge frames
-      const msg = JSON.stringify({ realtimeInput: { audio: { data: buf.toString('base64'), mimeType: 'audio/pcm;rate=16000' } } });
-      if (upstream && upstream.readyState === WebSocket.OPEN) { try { upstream.send(msg); } catch (e) { /* ignore */ } }
-      else if (pending.length < 80) pending.push(msg);
+      if (!buf.length || buf.length > 96000) return;
+      try { upstream.send(JSON.stringify({ realtimeInput: { audio: { data: buf.toString('base64'), mimeType: 'audio/pcm;rate=16000' } } })); } catch (e) { /* ignore */ }
       return;
     }
     let j = null;
     try { j = JSON.parse(String(data)); } catch (e) { return; }
     if (!j || typeof j !== 'object') return;
+    if (j.type === 'ping') { sendBrowser({ type: 'pong', at: Date.now() }); return; }
     if (j.type === 'text' && j.text) {
       const text = String(j.text).trim().slice(0, 2000);
       if (!text) return;
-      const msg = JSON.stringify({ clientContent: { turns: [{ role: 'user', parts: [{ text }] }], turnComplete: true } });
-      if (upstream && upstream.readyState === WebSocket.OPEN) { try { upstream.send(msg); } catch (e) { /* ignore */ } }
-      else if (pending.length < 80) pending.push(msg);
-      return;
+      if (!upstream || upstream.readyState !== WebSocket.OPEN || !upstreamReady) {
+        sendBrowser({ type: 'status', state: 'wait', msg: 'Gemini Live reconnect hocche, ektu pore pathao.' });
+        return;
+      }
+      try { upstream.send(JSON.stringify({ clientContent: { turns: [{ role: 'user', parts: [{ text }] }], turnComplete: true } })); } catch (e) { /* ignore */ }
     }
-    if (j.type === 'ping') sendBrowser({ type: 'pong', at: Date.now() });
   });
 
-  ws.on('close', () => closeAll(1000, 'client closed'));
-  ws.on('error', () => closeAll(1011, 'client error'));
+  const closeClient = () => {
+    clientClosed = true;
+    if (retryTimer) { clearTimeout(retryTimer); retryTimer = null; }
+    dropUpstream();
+  };
+  ws.on('close', closeClient);
+  ws.on('error', () => { closeClient(); try { ws.close(); } catch (e) { /* ignore */ } });
+
+  connectUpstream();
 }
 
 const liveWss = new WebSocketServer({ noServer: true });
