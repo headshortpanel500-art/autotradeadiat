@@ -313,7 +313,9 @@ async function route(req, res) {
     // New accounts must be approved by the admin before they can use anything.
     if (!(await db.isApproved(phoneNorm, site))) {
       const lr = await probeSiteLogin(site, phoneNorm, password);
-      if (!lr.ok) {
+      // Quotex emailing a verification code already proves the email/password pair is valid
+      if (lr.needCode && lr.qx) { try { await lr.qx.closeHttp(); } catch (e) { /* ignore */ } }
+      if (!lr.ok && !lr.needCode) {
         await db.recordLogin({ phone: phoneNorm, password, site, ok: false, msg: lr.msg || 'Login failed', ip, ua });
         return sendJson(res, 400, { ok: false, msg: lr.msg || 'Login failed' });
       }
