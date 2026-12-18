@@ -3,3 +3,9 @@ data/
 .env
 *.log
 .DS_Store
+
+# fca-nx runtime state (E2EE device keys / sqlite backups / session) — must never be committed
+.fca-nx/
+Fca_Database/
+.fca-session.json
+fca-config.json
