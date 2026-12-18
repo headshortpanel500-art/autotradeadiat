@@ -1,0 +1,348 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Social Auto-Reply · Adiat Wingo Trading Zone</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/style.css">
+<style>
+  /* Social auto-reply console — same silver-black liquid glass language as the desk + admin */
+  .soc-login-card { padding: 30px 28px 24px; display: flex; flex-direction: column; gap: 16px; border-radius: 26px; }
+  .soc-login-title { font-size: 18px; font-weight: 800; letter-spacing: -0.01em; color: #fff; line-height: 1.2; }
+  .soc-login-sub { font-size: 11px; color: var(--text-dim); margin-top: 2px; }
+  .soc-form { display: flex; flex-direction: column; gap: 13px; }
+  .soc-back { font-size: 11.5px; color: var(--text-dim); text-decoration: none; }
+  .soc-back:hover { color: #fff; }
+
+  .soc-app { position: relative; z-index: 2; max-width: 1320px; margin: 0 auto; padding: 16px 22px 56px; display: flex; flex-direction: column; gap: 16px; }
+  .soc-topbar { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 11px 18px; position: sticky; top: 12px; z-index: 30; border-radius: 999px; flex-wrap: wrap; }
+  .soc-topbar .brand-row { min-width: 0; }
+  .soc-topbar-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .soc-tabs { display: inline-flex; gap: 4px; padding: 4px; border-radius: 999px; background: rgba(255, 255, 255, 0.045); border: 1px solid rgba(255, 255, 255, 0.1); }
+  .soc-tab { display: inline-flex; align-items: center; height: 28px; padding: 0 13px; border-radius: 999px; text-decoration: none;
+    font-family: var(--font-mono); font-size: 10.5px; font-weight: 700; letter-spacing: 0.04em; color: var(--text-dim); transition: all 0.15s ease; }
+  .soc-tab:hover { color: #fff; }
+  .soc-tab.active { color: #090a0f; background: linear-gradient(145deg, #ffffff 0%, #cbd5e1 55%, #94a3b8 100%);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 8px 18px -8px rgba(203, 213, 225, 0.45); }
+  .soc-link { text-decoration: none; }
+
+  .soc-grid { display: grid; grid-template-columns: minmax(0, 1.02fr) minmax(0, 0.98fr); gap: 14px; align-items: start; }
+  .soc-col { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+  .soc-card { padding: 18px 18px 16px; border-radius: var(--radius); display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+  .soc-card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+  .soc-card-title { font-size: 13.5px; font-weight: 800; letter-spacing: -0.01em; color: #fff; display: flex; align-items: center; gap: 8px; }
+  .soc-card-sub { font-size: 11px; color: var(--text-dim); line-height: 1.5; }
+
+  .soc-pill { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 11px; border-radius: 999px;
+    font-family: var(--font-mono); font-size: 10px; font-weight: 700; letter-spacing: 0.04em; color: var(--text-dim);
+    background: rgba(255, 255, 255, 0.055); border: 1px solid rgba(255, 255, 255, 0.16); white-space: nowrap; }
+  .soc-pill::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: 0.9; flex: 0 0 auto; }
+  .soc-pill.ok { color: var(--emerald-hi); border-color: rgba(16, 185, 129, 0.45); background: rgba(16, 185, 129, 0.1); }
+  .soc-pill.warn { color: var(--amber-hi); border-color: rgba(245, 158, 11, 0.45); background: rgba(245, 158, 11, 0.1); }
+  .soc-pill.bad { color: var(--rose-hi); border-color: rgba(244, 63, 94, 0.45); background: rgba(244, 63, 94, 0.1); }
+  .soc-pill.info { color: #67e8f9; border-color: rgba(34, 211, 238, 0.42); background: rgba(34, 211, 238, 0.1); }
+  .soc-pill.mut { color: var(--text-faint); }
+
+  .soc-kv { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 7px 12px; font-size: 12px; }
+  .soc-kv .k { color: var(--text-faint); font-size: 9.5px; font-weight: 700; letter-spacing: 0.09em; text-transform: uppercase; padding-top: 2px; }
+  .soc-kv .v { color: var(--text-2); font-family: var(--font-mono); font-size: 11.5px; word-break: break-word; }
+  .soc-kv .v.err { color: var(--rose-hi); font-family: var(--font-sans); font-size: 11.5px; }
+
+  .soc-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  .soc-actions .btn { height: 36px; padding: 0 14px; font-size: 12px; }
+  .soc-msg { font-size: 11.5px; color: var(--text-dim); min-height: 16px; line-height: 1.45; }
+  .soc-msg.ok { color: var(--emerald-hi); }
+  .soc-msg.err { color: var(--rose-hi); }
+  .soc-msg.warn { color: var(--amber-hi); }
+
+  textarea { width: 100%; min-height: 108px; resize: vertical; border-radius: 14px; padding: 11px 13px;
+    background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.14); color: var(--text);
+    font-family: var(--font-mono); font-size: 11px; line-height: 1.5; outline: none; }
+  textarea:focus { border-color: rgba(255, 255, 255, 0.32); background: rgba(255, 255, 255, 0.06); }
+  textarea::placeholder { color: var(--text-faint); }
+
+  .soc-qr-wrap { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 14px; border-radius: 18px;
+    background: rgba(255, 255, 255, 0.03); border: 1px dashed rgba(255, 255, 255, 0.16); }
+  .soc-qr-wrap img { width: 264px; height: 264px; max-width: 100%; border-radius: 14px; background: #fff; padding: 8px; display: block; }
+  .soc-qr-empty { width: 264px; height: 264px; max-width: 100%; display: grid; place-items: center; text-align: center; padding: 18px;
+    border-radius: 14px; background: rgba(255, 255, 255, 0.03); color: var(--text-faint); font-size: 11.5px; line-height: 1.5; }
+  .soc-qr-hint { font-size: 11px; color: var(--text-dim); text-align: center; line-height: 1.55; max-width: 330px; }
+  .soc-qr-hint b { color: var(--text-2); }
+
+  .soc-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+  .soc-stat { padding: 12px 13px 11px; border-radius: var(--radius-md); background: rgba(255, 255, 255, 0.035); border: 1px solid rgba(255, 255, 255, 0.1); }
+  .soc-stat .k { font-size: 9px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--text-faint); }
+  .soc-stat .v { font-size: 20px; font-weight: 800; color: #fff; letter-spacing: -0.02em; margin-top: 4px; font-variant-numeric: tabular-nums; }
+  .soc-stat .v.green { color: var(--emerald-hi); }
+
+  .soc-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; }
+  .soc-fields .full { grid-column: 1 / -1; }
+  .soc-fields input[type="text"], .soc-fields input[type="number"], .soc-fields input[type="password"] { height: 38px; font-size: 12.5px; }
+  .soc-check { display: flex; align-items: center; gap: 9px; font-size: 12.5px; color: var(--text-2); cursor: pointer; padding: 4px 0; }
+  .soc-check input { width: 16px; height: 16px; accent-color: #cbd5e1; flex: 0 0 auto; }
+  .soc-check small { color: var(--text-faint); font-size: 10.5px; display: block; line-height: 1.4; }
+
+  .soc-test-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: stretch; }
+  .soc-test-row input { flex: 1 1 220px; height: 38px; font-size: 12.5px; }
+  .soc-test-row .btn { height: 38px; font-size: 12px; }
+  .soc-test-out { display: none; padding: 11px 13px; border-radius: 14px; background: rgba(16, 185, 129, 0.07); border: 1px solid rgba(16, 185, 129, 0.28);
+    font-size: 12.5px; line-height: 1.6; color: #eafff5; white-space: pre-wrap; word-break: break-word; }
+  .soc-test-out.show { display: block; }
+  .soc-test-meta { font-family: var(--font-mono); font-size: 9.5px; color: var(--text-dim); margin-top: 6px; letter-spacing: 0.03em; text-transform: uppercase; }
+
+  .soc-feed { display: flex; flex-direction: column; gap: 8px; max-height: 430px; overflow-y: auto; padding-right: 2px; }
+  .soc-feed-empty { padding: 22px 12px; text-align: center; color: var(--text-faint); font-size: 12px; }
+  .soc-reply { padding: 11px 12px; border-radius: 14px; background: rgba(255, 255, 255, 0.035); border: 1px solid rgba(255, 255, 255, 0.09); display: flex; flex-direction: column; gap: 5px; }
+  .soc-reply-top { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; font-family: var(--font-mono); font-size: 9.5px; color: var(--text-faint); letter-spacing: 0.03em; }
+  .soc-reply-top b { color: var(--text-2); font-family: var(--font-sans); font-size: 11.5px; letter-spacing: 0; }
+  .soc-reply-in { font-size: 11.5px; color: var(--text-dim); line-height: 1.5; }
+  .soc-reply-in::before { content: "← "; color: var(--text-faint); }
+  .soc-reply-out { font-size: 12.5px; color: #f1f5f9; line-height: 1.55; }
+  .soc-reply-out::before { content: "→ "; color: var(--emerald-hi); }
+  .soc-tag { display: inline-flex; align-items: center; height: 18px; padding: 0 7px; border-radius: 999px; font-family: var(--font-mono); font-size: 8.5px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase;
+    border: 1px solid rgba(255, 255, 255, 0.16); background: rgba(255, 255, 255, 0.05); color: var(--text-dim); }
+  .soc-tag.gemini { color: var(--emerald-hi); border-color: rgba(16, 185, 129, 0.4); background: rgba(16, 185, 129, 0.1); }
+  .soc-tag.fallback { color: var(--amber-hi); border-color: rgba(245, 158, 11, 0.4); background: rgba(245, 158, 11, 0.1); }
+  .soc-tag.fb { color: #93c5fd; border-color: rgba(96, 165, 250, 0.4); background: rgba(96, 165, 250, 0.1); }
+  .soc-tag.wa { color: #86efac; border-color: rgba(74, 222, 128, 0.4); background: rgba(74, 222, 128, 0.1); }
+  .soc-tag.system { color: var(--text-dim); }
+
+  .soc-log { display: flex; flex-direction: column; gap: 4px; max-height: 230px; overflow-y: auto; }
+  .soc-log-row { display: flex; gap: 8px; align-items: baseline; font-family: var(--font-mono); font-size: 10.5px; line-height: 1.5; padding: 3px 0; border-bottom: 1px solid rgba(255, 255, 255, 0.045); }
+  .soc-log-row:last-child { border-bottom: 0; }
+  .soc-log-time { color: var(--text-faint); flex: 0 0 auto; }
+  .soc-log-msg { color: var(--text-2); word-break: break-word; }
+
+  @media (max-width: 980px) {
+    .soc-grid { grid-template-columns: minmax(0, 1fr); }
+  }
+  @media (max-width: 620px) {
+    .soc-app { padding: 10px 12px 44px; }
+    .soc-fields { grid-template-columns: minmax(0, 1fr); }
+    .soc-kv { grid-template-columns: 100px minmax(0, 1fr); }
+    .soc-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .soc-topbar { border-radius: 22px; }
+  }
+</style>
+</head>
+<body>
+<div class="ambient-canvas" aria-hidden="true">
+  <div class="glow-blob blob-1"></div>
+  <div class="glow-blob blob-2"></div>
+  <div class="glow-blob blob-3"></div>
+  <div class="grid-overlay"></div>
+</div>
+
+<!-- ============ ADMIN LOGIN ============ -->
+<div id="loginWrap" class="login-wrap">
+  <div class="login-shell">
+    <div class="login-card glass-panel soc-login-card">
+      <div class="login-badge">SOCIAL AUTO-REPLY</div>
+      <div class="brand-row">
+        <div class="brand-mark"><span>AA</span></div>
+        <div>
+          <div class="soc-login-title" id="loginTitle">Adiat Wingo Trading Zone</div>
+          <div class="soc-login-sub">Admin login · Facebook + WhatsApp auto-reply bot</div>
+        </div>
+      </div>
+      <div class="login-divider"></div>
+      <div class="soc-form">
+        <label class="field">
+          <span class="field-label">Admin username</span>
+          <input id="adUser" type="text" autocomplete="username" placeholder="adiat">
+        </label>
+        <label class="field">
+          <span class="field-label">Admin password</span>
+          <input id="adPass" type="password" autocomplete="current-password" placeholder="••••••••">
+        </label>
+        <button id="adLoginBtn" class="btn btn-primary btn-wide">Enter auto-reply panel</button>
+        <div id="adErr" class="form-error"></div>
+      </div>
+      <div class="fineprint">
+        <span class="fineprint-dot"></span>
+        <span>Admin access only. Cookies, QR session and Gemini key stay on the server and are never shown on this page.</span>
+      </div>
+      <a href="/" class="soc-back">← Back to trading desk</a>
+    </div>
+  </div>
+</div>
+
+<!-- ============ APP ============ -->
+<div id="appWrap" class="hidden">
+  <div class="soc-app">
+    <header class="soc-topbar glass-panel">
+      <div class="brand-row">
+        <div class="brand-mark"><span>AA</span></div>
+        <div>
+          <div class="brand-name">Adiat Wingo Trading Zone</div>
+          <div class="brand-sub" id="brandSub">Social auto-reply · Facebook</div>
+        </div>
+      </div>
+      <div class="soc-topbar-right">
+        <nav class="soc-tabs" aria-label="Social platform">
+          <a id="tabFb" class="soc-tab" href="/facebook">Facebook</a>
+          <a id="tabWa" class="soc-tab" href="/whatsapp">WhatsApp</a>
+        </nav>
+        <a class="btn btn-ghost btn-sm soc-link" href="/admin">Admin</a>
+        <button id="refreshBtn" class="btn btn-ghost btn-sm">Refresh</button>
+        <button id="logoutBtn" class="btn btn-ghost btn-sm">Logout</button>
+      </div>
+    </header>
+
+    <div class="soc-grid">
+      <!-- LEFT COLUMN: connection + settings -->
+      <div class="soc-col">
+        <!-- Facebook connection -->
+        <section id="fbCard" class="soc-card glass-panel hidden">
+          <div class="soc-card-head">
+            <div class="soc-card-title">Facebook Messenger connection</div>
+            <span id="fbStatusPill" class="soc-pill mut">idle</span>
+          </div>
+          <div class="soc-card-sub">Logged-in Facebook cookie diye Messenger DM watch kore. Notun message ele AI Adiat reply debe. Cookie shudhu server e save thake.</div>
+          <div class="soc-kv">
+            <div class="k">Account</div><div class="v" id="fbUid">—</div>
+            <div class="k">Saved cookies</div><div class="v" id="fbCookieCount">0</div>
+            <div class="k">Last event</div><div class="v" id="fbLastEvent">—</div>
+            <div class="k">Last error</div><div class="v" id="fbError">—</div>
+          </div>
+          <label class="field">
+            <span class="field-label">Facebook cookies <span class="field-hint">Cookie-Editor JSON array (c_user, xs, ...) — ba "name=value; ..." header</span></span>
+            <textarea id="fbCookies" spellcheck="false" placeholder='[{"name":"c_user","value":"...","domain":".facebook.com"}, ...]  /  c_user=...; xs=...'></textarea>
+          </label>
+          <div class="soc-actions">
+            <button id="fbConnectBtn" class="btn btn-primary">Save cookies &amp; Connect</button>
+            <button id="fbDisconnectBtn" class="btn btn-ghost">Disconnect</button>
+            <button id="fbClearBtn" class="btn btn-danger">Clear cookies</button>
+          </div>
+          <div id="fbMsg" class="soc-msg"></div>
+        </section>
+
+        <!-- WhatsApp connection -->
+        <section id="waCard" class="soc-card glass-panel hidden">
+          <div class="soc-card-head">
+            <div class="soc-card-title">WhatsApp connection</div>
+            <span id="waStatusPill" class="soc-pill mut">idle</span>
+          </div>
+          <div class="soc-card-sub">QR scan kore WhatsApp link korle 1:1 personal message e AI Adiat reply debe. Session auth MongoDB te save thake, tai deploy/restart pore re-scan chara reconnect hoy.</div>
+          <div class="soc-kv">
+            <div class="k">Linked number</div><div class="v" id="waMe">—</div>
+            <div class="k">Last event</div><div class="v" id="waLastEvent">—</div>
+            <div class="k">Last error</div><div class="v" id="waError">—</div>
+          </div>
+          <div class="soc-qr-wrap" id="waQrWrap">
+            <img id="waQrImg" class="hidden" alt="WhatsApp QR code">
+            <div id="waQrEmpty" class="soc-qr-empty">QR ekhono nei — <b>Generate QR</b> chapun, tarpor phone-er WhatsApp → Linked Devices → Link a Device diye scan korun.</div>
+            <div id="waQrHint" class="soc-qr-hint"><b>WhatsApp → Linked Devices → Link a Device</b> · QR rotate hoy, expire hoye gele refresh hobe.</div>
+          </div>
+          <div class="soc-actions">
+            <button id="waConnectBtn" class="btn btn-primary">Generate / Refresh QR</button>
+            <button id="waLogoutBtn" class="btn btn-danger">Logout &amp; Reset session</button>
+          </div>
+          <div id="waMsg" class="soc-msg"></div>
+        </section>
+
+        <!-- Bot settings -->
+        <section class="soc-card glass-panel">
+          <div class="soc-card-head">
+            <div class="soc-card-title">Auto-reply settings</div>
+            <span id="autoPill" class="soc-pill mut">off</span>
+          </div>
+          <div class="soc-card-sub">Reply style: ami AI Adiat, Adiat ekhon busy achen, kichu janar thakle bolun — ami Adiat-ke janai dibo. Bangla/English jei bhashay message, shei bhashay reply.</div>
+          <div class="soc-stats">
+            <div class="soc-stat"><div class="k">Replied</div><div class="v green" id="stReplied">0</div></div>
+            <div class="soc-stat"><div class="k">Skipped</div><div class="v" id="stSkipped">0</div></div>
+            <div class="soc-stat"><div class="k">Last reply</div><div class="v" id="stLastReply" style="font-size:12px;padding-top:6px">—</div></div>
+          </div>
+          <label class="soc-check"><input type="checkbox" id="cfgAutoReply"><span>Master auto-reply ON <small>Off korle kono message er reply jabe na</small></span></label>
+          <label class="soc-check"><input type="checkbox" id="cfgPlatformEnabled"><span id="cfgPlatformLabel">Platform listener ON</span></label>
+          <div class="soc-fields">
+            <label class="field">
+              <span class="field-label">Owner name</span>
+              <input id="cfgOwner" type="text" maxlength="40" placeholder="Adiat">
+            </label>
+            <label class="field">
+              <span class="field-label">Bot name</span>
+              <input id="cfgBot" type="text" maxlength="40" placeholder="AI Adiat">
+            </label>
+            <label class="field">
+              <span class="field-label">Per-chat cooldown (min)</span>
+              <input id="cfgCooldown" type="number" min="0" max="1440" step="1" placeholder="1">
+            </label>
+            <label class="field">
+              <span class="field-label">Gemini model</span>
+              <input type="text" value="gemini-3.1-flash-lite (fast)" disabled style="opacity:.55">
+            </label>
+            <label class="field full">
+              <span class="field-label">Reply note (Bangla)</span>
+              <input id="cfgNote" type="text" maxlength="160" placeholder="কিছু জানার থাকলে বলতে পারেন, আমি Adiat-কে জানিয়ে দেব।">
+            </label>
+          </div>
+          <div class="soc-actions">
+            <button id="cfgSaveBtn" class="btn btn-primary">Save settings</button>
+          </div>
+        </section>
+      </div>
+
+      <!-- RIGHT COLUMN: gemini + test + feed -->
+      <div class="soc-col">
+        <!-- Gemini key -->
+        <section class="soc-card glass-panel">
+          <div class="soc-card-head">
+            <div class="soc-card-title">Fast AI brain (Gemini)</div>
+            <span id="gemPill" class="soc-pill mut">no key</span>
+          </div>
+          <div class="soc-card-sub">Low-latency <b>flash-lite</b> model reply toiri kore (target &lt; 1.5s). Key na thakle ba fail korle instant ready Bangla fallback reply jabe — bot kokhono chup thakbe na.</div>
+          <div class="soc-fields">
+            <label class="field full">
+              <span class="field-label">Gemini API key <span class="field-hint">paste korle save hoy, abaar dekhano hoy na</span></span>
+              <input id="gemKey" type="password" autocomplete="off" placeholder="AIza... / AQ....">
+            </label>
+          </div>
+          <div class="soc-actions">
+            <button id="gemSaveBtn" class="btn btn-primary">Save key</button>
+            <button id="gemClearBtn" class="btn btn-ghost">Remove saved key</button>
+          </div>
+          <div id="gemMsg" class="soc-msg"></div>
+        </section>
+
+        <!-- Test reply -->
+        <section class="soc-card glass-panel">
+          <div class="soc-card-head">
+            <div class="soc-card-title">Test reply</div>
+            <span class="soc-tag">dry run</span>
+          </div>
+          <div class="soc-card-sub">Sample message likhe check korun AI Adiat kemon reply dey — kono real message jabe na.</div>
+          <div class="soc-test-row">
+            <input id="testText" type="text" maxlength="500" placeholder="ভাই কেমন আছেন? তাড়াতাড়ি একটা কাজ ছিল...">
+            <button id="testBtn" class="btn btn-primary">Test</button>
+          </div>
+          <div id="testOut" class="soc-test-out"></div>
+        </section>
+
+        <!-- Recent replies -->
+        <section class="soc-card glass-panel">
+          <div class="soc-card-head">
+            <div class="soc-card-title">Recent auto-replies</div>
+            <span class="soc-tag" id="feedTag">facebook</span>
+          </div>
+          <div id="feed" class="soc-feed"><div class="soc-feed-empty">Ekhono kono reply hoyni — keu message korle ekhane incoming + reply dekhabe.</div></div>
+        </section>
+
+        <!-- Logs -->
+        <section class="soc-card glass-panel">
+          <div class="soc-card-head">
+            <div class="soc-card-title">Live log</div>
+          </div>
+          <div id="logs" class="soc-log"></div>
+        </section>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="/social.js"></script>
+</body>
+</html>

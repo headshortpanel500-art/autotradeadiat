@@ -11,9 +11,12 @@
     "node": ">=20"
   },
   "dependencies": {
+    "@vangbanlanhat/fca-unofficial": "^1.4.10",
+    "baileys": "^7.2.4",
     "impers": "^0.1.6",
     "mongodb": "^6.10.0",
     "node-tls-client": "^2.2.1",
+    "qrcode": "^1.5.4",
     "undici": "^8.14.1",
     "ws": "^8.23.3"
   }

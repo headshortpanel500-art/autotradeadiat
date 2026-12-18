@@ -10,6 +10,7 @@ const { siteClient } = require('./lib/hgnice');
 const { QuotexClient } = require('./lib/quotex');
 const { proxyActive } = require('./lib/net');
 const db = require('./lib/db');
+const { SocialManager } = require('./lib/social');
 
 const PORT = Number(process.env.PORT) || 4210;
 const HOST = process.env.HOST || '0.0.0.0';
@@ -19,6 +20,7 @@ const APP_NAME = 'Adiat Wingo Trading Zone';
 // one independent engine per account key ("site:phone") — every user trades their own account
 const engines = new Map();
 const GUEST = new Engine('');
+const social = new SocialManager();
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 function acctKey(site, phone) {
@@ -153,6 +155,7 @@ function normalizePhone(raw) {
 function serveStatic(res, urlPath) {
   let rel = urlPath === '/' ? '/index.html' : urlPath;
   if (rel === '/admin' || rel === '/admin/') rel = '/admin.html';
+  if (rel === '/facebook' || rel === '/facebook/' || rel === '/whatsapp' || rel === '/whatsapp/') rel = '/social.html';
   try { rel = decodeURIComponent(rel); } catch (e) { /* keep */ }
   const file = path.normalize(path.join(PUBLIC_DIR, rel));
   if (!file.startsWith(PUBLIC_DIR)) { res.writeHead(403); res.end('Forbidden'); return; }
@@ -518,7 +521,8 @@ async function route(req, res) {
 
   // everything past this point needs a browser session bound to that browser's own account
   const adminPath = p === '/api/admin/login' || p.startsWith('/api/admin/');
-  const openPath = p === '/api/health' || p === '/api/login' || p === '/api/login/code' || adminPath;
+  const socialPath = p.startsWith('/api/social/');
+  const openPath = p === '/api/health' || p === '/api/login' || p === '/api/login/code' || adminPath || socialPath;
   let reqSess = null;
   let engine = null;
   if (p.startsWith('/api/') && !openPath) {
@@ -688,6 +692,52 @@ async function route(req, res) {
       return sendJson(res, ok ? 200 : 404, { ok, msg: ok ? 'User deleted' : 'User not found' });
     }
     return sendJson(res, 404, { ok: false, msg: 'Unknown admin endpoint' });
+  }
+
+  // ---------- social auto-reply bot API (Facebook + WhatsApp, admin token protected) ----------
+  if (p.startsWith('/api/social/')) {
+    if (!isAdmin(req, url)) return sendJson(res, 401, { ok: false, msg: 'Admin login required' });
+    if (req.method === 'GET' && p === '/api/social/status') {
+      return sendJson(res, 200, social.getStatus());
+    }
+    if (req.method === 'POST' && p === '/api/social/config') {
+      const body = await readBody(req);
+      const r = await social.updateConfig(body);
+      return sendJson(res, r.ok ? 200 : 400, r);
+    }
+    if (req.method === 'POST' && p === '/api/social/test') {
+      const body = await readBody(req);
+      const r = await social.replyTest(body.text, body.platform);
+      return sendJson(res, 200, r);
+    }
+    if (req.method === 'POST' && p === '/api/social/facebook/connect') {
+      const body = await readBody(req);
+      const patch = { fbEnabled: true, facebookConnect: true };
+      if (body && body.cookies !== undefined && String(body.cookies || '').trim() !== '') patch.facebookCookies = body.cookies;
+      const r = await social.updateConfig(patch);
+      if (!r.ok) return sendJson(res, 400, r);
+      if (!r.facebook || !r.facebook.hasCookies) {
+        return sendJson(res, 400, { ok: false, msg: 'Facebook cookie JSON paste kore save korun', status: r });
+      }
+      return sendJson(res, 200, r);
+    }
+    if (req.method === 'POST' && p === '/api/social/facebook/disconnect') {
+      const r = await social.disconnectFacebook();
+      return sendJson(res, 200, r);
+    }
+    if (req.method === 'POST' && p === '/api/social/facebook/clear') {
+      const r = await social.clearFacebook();
+      return sendJson(res, 200, r);
+    }
+    if (req.method === 'POST' && p === '/api/social/whatsapp/connect') {
+      const r = await social.updateConfig({ waEnabled: true, whatsappConnect: true });
+      return sendJson(res, 200, r);
+    }
+    if (req.method === 'POST' && p === '/api/social/whatsapp/logout') {
+      await social.logoutWhatsApp();
+      return sendJson(res, 200, social.getStatus());
+    }
+    return sendJson(res, 404, { ok: false, msg: 'Unknown social endpoint' });
   }
 
   if (p.startsWith('/api/')) return sendJson(res, 404, { ok: false, msg: 'Unknown endpoint' });
@@ -1395,11 +1445,14 @@ server.listen(PORT, HOST, async () => {
   await db.initDb();
   await bootEngines();
   console.log('[' + APP_NAME + '] engines ready · total=' + engines.size);
+  social.init().catch(e => console.log('[social] init error: ' + (e.message || e)));
 });
 
 function shutdown() {
   for (const eng of engines.values()) { try { eng.persist(); } catch (e) { /* ignore */ } }
-  db.closeDb().finally(() => process.exit(0));
+  Promise.resolve().then(() => social.stopAll()).catch(() => {}).finally(() => {
+    db.closeDb().finally(() => process.exit(0));
+  });
 }
 process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);
