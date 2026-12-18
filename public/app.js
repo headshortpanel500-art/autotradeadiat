@@ -377,6 +377,10 @@
   $('loginPassword').addEventListener('keydown', e => { if (e.key === 'Enter') doLogin(); });
   $('loginCode').addEventListener('keydown', e => { if (e.key === 'Enter') submitLoginCode(); });
   $('loginCodeBtn').addEventListener('click', submitLoginCode);
+  const QX_BOOKMARKLET = "javascript:(()=>{try{const s=window.settings;if(!s||!s.token){alert('Age Quotex e login koro (market-qx.info/en/trade/)');return}const b=btoa(unescape(encodeURIComponent(JSON.stringify(s))));location.href='" + location.origin + "/#qx='+encodeURIComponent(b)}catch(e){alert('Quotex session neoa jayni: '+e.message)}})()";
+  $('qxBookmarklet').setAttribute('href', QX_BOOKMARKLET);
+  $('qxBookmarklet').addEventListener('click', e => e.preventDefault());
+  $('qxOpenBtn').addEventListener('click', () => window.open('https://market-qx.info/en/trade/', '_blank', 'noopener'));
   function syncLoginSite() {
     const picked = document.querySelector('input[name="loginSite"]:checked');
     const val = picked ? picked.value : 'ar';
@@ -413,6 +417,49 @@
     connectStream();
     $('gamePick').classList.add('hidden');
   }
+  async function qxJsonLogin(parsed) {
+    const btn = $('loginBtn');
+    const isCookieArr = Array.isArray(parsed) || !!(parsed && Array.isArray(parsed.cookies));
+    const isSession = !!parsed && !Array.isArray(parsed) && typeof parsed === 'object' && !!parsed.token && !!parsed.email;
+    if (!isCookieArr && !isSession) {
+      $('loginError').textContent = 'Cookies JSON array ba window.settings JSON (token+email) paste koro.'; return false;
+    }
+    btn.disabled = true; btn.textContent = 'Verifying…';
+    const r = await api('/api/login', isSession ? { site: 'quotex', qxSession: parsed } : { site: 'quotex', qxCookies: parsed });
+    btn.disabled = false; btn.textContent = 'Verify cookies & sign in';
+    if (!r.json.ok) {
+      let m = r.json.msg || 'Quotex cookie login failed';
+      if (/403|cloudflare/i.test(m)) m += ' — Cookies block hole bookmarklet use koro ba console e copy(JSON.stringify(window.settings)) koro.';
+      $('loginError').textContent = m;
+      return false;
+    }
+    $('loginCookies').value = '';
+    setAuthToken(r.json.token || '');
+    show('app');
+    playLoginSound();
+    connectStream();
+    $('gamePick').classList.add('hidden');
+    return true;
+  }
+  function consumeQxHandoff() {
+    const h = location.hash || '';
+    if (h.indexOf('#qx=') !== 0) return false;
+    let parsed = null;
+    try {
+      const bin = atob(decodeURIComponent(h.slice(4)));
+      const bytes = Uint8Array.from(bin, c => c.charCodeAt(0));
+      parsed = JSON.parse(new TextDecoder().decode(bytes));
+    } catch (e) { parsed = null; }
+    try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* ignore */ }
+    if (!parsed || !parsed.token || !parsed.email) return false;
+    const rq = document.querySelector('input[name="loginSite"][value="quotex"]');
+    if (rq) { rq.checked = true; syncLoginSite(); }
+    $('loginError').textContent = 'Quotex session paoa geche — auto login hocche…';
+    qxJsonLogin(parsed).then(ok => {
+      if (!ok) $('loginError').textContent = ($('loginError').textContent || 'Quotex auto login fail') + ' — bookmarklet abar click koro.';
+    }).catch(() => {});
+    return true;
+  }
   async function doLogin() {
     const picked = document.querySelector('input[name="loginSite"]:checked');
     const site = (picked && picked.value === 'dkwin') ? 'dkwin' : (picked && picked.value === 'bgd88' ? 'bgd88' : (picked && picked.value === 'quotex' ? 'quotex' : 'ar'));
@@ -420,29 +467,10 @@
     const btn = $('loginBtn');
     if (site === 'quotex') {
       const raw = $('loginCookies').value.trim();
-      if (!raw) { $('loginError').textContent = 'Quotex cookies JSON ba window.settings JSON paste koro.'; return; }
+      if (!raw) { $('loginError').textContent = 'Quotex cookies JSON ba window.settings JSON paste koro (ba bookmarklet use koro).'; return; }
       let parsed;
       try { parsed = JSON.parse(raw); } catch (e) { $('loginError').textContent = 'JSON invalid — puro JSON paste koro.'; return; }
-      const isCookieArr = Array.isArray(parsed) || !!(parsed && Array.isArray(parsed.cookies));
-      const isSession = !!parsed && !Array.isArray(parsed) && typeof parsed === 'object' && !!parsed.token && !!parsed.email;
-      if (!isCookieArr && !isSession) {
-        $('loginError').textContent = 'Cookies JSON array ba window.settings JSON (token+email) paste koro.'; return;
-      }
-      btn.disabled = true; btn.textContent = 'Verifying…';
-      const r = await api('/api/login', isSession ? { site, qxSession: parsed } : { site, qxCookies: parsed });
-      btn.disabled = false; btn.textContent = 'Verify cookies & sign in';
-      if (!r.json.ok) {
-        let m = r.json.msg || 'Quotex cookie login failed';
-        if (/403|cloudflare/i.test(m)) m += ' — Render IP block hole browser e market-qx.info/en/trade/ khule console e copy(JSON.stringify(window.settings)) koro, oi JSON ekhane paste koro.';
-        $('loginError').textContent = m;
-        return;
-      }
-      $('loginCookies').value = '';
-      setAuthToken(r.json.token || '');
-      show('app');
-      playLoginSound();
-      connectStream();
-      $('gamePick').classList.add('hidden');
+      await qxJsonLogin(parsed);
       return;
     }
     const phone = $('loginPhone').value.trim();
@@ -1480,6 +1508,7 @@
     else show('login');
 
     connectStream();
+    consumeQxHandoff();
   }
   init();
 })();

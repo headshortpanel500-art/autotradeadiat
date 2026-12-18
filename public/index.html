@@ -75,7 +75,12 @@
         </label>
         <label class="field hidden" id="loginCookiesWrap">
           <span class="field-label">Quotex Cookies / Session JSON</span>
-          <textarea id="loginCookies" rows="5" spellcheck="false" autocomplete="off" placeholder="Cookies JSON (Cookie-Editor) OR window.settings JSON (browser console) paste koro" style="width:100%;resize:vertical;font-family:ui-monospace,monospace;font-size:11px"></textarea>
+          <textarea id="loginCookies" rows="4" spellcheck="false" autocomplete="off" placeholder="Cookies JSON (Cookie-Editor) OR window.settings JSON (browser console) paste koro" style="width:100%;resize:vertical;font-family:ui-monospace,monospace;font-size:11px"></textarea>
+          <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px">
+            <button id="qxOpenBtn" class="btn btn-ghost" type="button" style="flex:1 1 auto">Quotex tab khulo</button>
+            <a id="qxBookmarklet" href="#" draggable="true" title="Bookmark bar e drag koro" style="flex:1 1 auto;text-align:center;padding:10px 12px;border-radius:10px;border:1px dashed rgba(255,255,255,.35);font-size:12px;font-weight:600;color:inherit;text-decoration:none;cursor:grab">⇱ Bot e pathao</a>
+          </div>
+          <p style="margin:6px 0 0;font-size:10.5px;line-height:1.5;opacity:.72">Ei link ta ekbar bookmark bar e drag koro. Quotex tab e login kore bookmark click korle session auto collect hoye ei bot e login hoye jabe.</p>
         </label>
         <label class="field hidden" id="loginCodeWrap">
           <span class="field-label">Email verification code</span>
