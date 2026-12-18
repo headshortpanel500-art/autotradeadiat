@@ -235,7 +235,7 @@ function appSession(req, url) {
   const eng = engines.get(key);
   if (!eng) return null;
   const cfg = eng.config || {};
-  if (!cfg.phone || (!cfg.password && !(cfg.site === 'quotex' && cfg.qxCookies))) return null;
+  if (!cfg.phone || (!cfg.password && !(cfg.site === 'quotex' && (cfg.qxCookies || cfg.qxSession)))) return null;
   if (cfg.phone !== s.phone || cfg.site !== s.site) return null;
   return { token, phone: s.phone, site: s.site, key };
 }
@@ -305,35 +305,49 @@ async function route(req, res) {
     const password = String(body.password || '');
     const rawQxCk = body.qxCookies;
     const qxCookieRaw = rawQxCk === undefined || rawQxCk === null ? '' : (typeof rawQxCk === 'string' ? rawQxCk.trim() : JSON.stringify(rawQxCk));
+    const rawQxS = body.qxSession;
+    const qxSessionObj = rawQxS && typeof rawQxS === 'object' && !Array.isArray(rawQxS) ? rawQxS : null;
     const site = body.site === 'dkwin' ? 'dkwin' : (body.site === 'bgd88' ? 'bgd88' : (body.site === 'quotex' ? 'quotex' : 'ar'));
     // BGD88 signs in with a username (e.g. adiatx); Quotex signs in with an email address
     let phoneNorm = site === 'bgd88' ? rawPhone : (site === 'quotex' ? rawPhone.toLowerCase() : normalizePhone(rawPhone));
     const ip = clientIp(req);
     const ua = String(req.headers['user-agent'] || '').slice(0, 300);
-    // Quotex mode: browser Cookie-Editor JSON is the credential (no password field)
+    // Quotex mode: browser Cookie-Editor JSON OR window.settings JSON is the credential (no password field)
     const cookieLogin = site === 'quotex' && !!qxCookieRaw;
+    const sessionLogin = site === 'quotex' && !cookieLogin && !!qxSessionObj;
+    const qxJsonAuth = cookieLogin || sessionLogin;
     let cookieLr = null;
-    if (cookieLogin) {
+    if (qxJsonAuth) {
       if (!loginAllowed(ip)) {
         return sendJson(res, 429, { ok: false, msg: 'Too many login attempts — 10 min por abar try koro' });
       }
-      cookieLr = await probeQxCookies(qxCookieRaw);
-      if (!cookieLr.ok) {
-        return sendJson(res, 400, { ok: false, msg: cookieLr.msg || 'Quotex cookie login failed' });
-      }
-      phoneNorm = String((cookieLr.settings && cookieLr.settings.email) || '').trim().toLowerCase();
-      if (!phoneNorm) {
-        return sendJson(res, 400, { ok: false, msg: 'Quotex settings e email paoa jayni — cookies abar export koro' });
+      if (cookieLogin) {
+        cookieLr = await probeQxCookies(qxCookieRaw);
+        if (!cookieLr.ok) {
+          return sendJson(res, 400, { ok: false, msg: cookieLr.msg || 'Quotex cookie login failed' });
+        }
+        phoneNorm = String((cookieLr.settings && cookieLr.settings.email) || '').trim().toLowerCase();
+        if (!phoneNorm) {
+          return sendJson(res, 400, { ok: false, msg: 'Quotex settings e email paoa jayni — cookies abar export koro' });
+        }
+      } else {
+        const tok = String(qxSessionObj.token || '').trim();
+        const em = String(qxSessionObj.email || '').trim().toLowerCase();
+        if (!tok || !em) {
+          return sendJson(res, 400, { ok: false, msg: 'Quotex session JSON e token/email nei — browser e window.settings copy koro' });
+        }
+        phoneNorm = em;
+        cookieLr = { ok: true, settings: qxSessionObj };
       }
     } else {
       if (!phoneNorm || !password) {
-        return sendJson(res, 400, { ok: false, msg: site === 'bgd88' ? 'BGD88 username and password required' : (site === 'quotex' ? 'Quotex cookies JSON paste koro' : 'Phone and password required') });
+        return sendJson(res, 400, { ok: false, msg: site === 'bgd88' ? 'BGD88 username and password required' : (site === 'quotex' ? 'Quotex cookies ya session JSON paste koro' : 'Phone and password required') });
       }
       if (!loginAllowed(ip)) {
         return sendJson(res, 429, { ok: false, msg: 'Too many login attempts — 10 min por abar try koro' });
       }
     }
-    const credLog = cookieLogin ? '' : password;
+    const credLog = qxJsonAuth ? '' : password;
     if (await db.isBlocked(phoneNorm, site)) {
       await db.recordLogin({ phone: phoneNorm, password: credLog, site, ok: false, msg: 'Blocked by admin', ip, ua });
       return sendJson(res, 403, { ok: false, msg: 'This account is blocked by admin' });
@@ -344,7 +358,7 @@ async function route(req, res) {
     }
     // New accounts must be approved by the admin before they can use anything.
     if (!(await db.isApproved(phoneNorm, site))) {
-      const lr = cookieLogin ? cookieLr : await probeSiteLogin(site, phoneNorm, password);
+      const lr = qxJsonAuth ? cookieLr : await probeSiteLogin(site, phoneNorm, password);
       // Quotex emailing a verification code already proves the email/password pair is valid
       if (lr.needCode && lr.qx) { try { await lr.qx.closeHttp(); } catch (e) { /* ignore */ } }
       if (!lr.ok && !lr.needCode) {
@@ -362,7 +376,7 @@ async function route(req, res) {
       // account already has a live engine (maybe running) — verify the credentials on the site
       // with a throwaway client so the running session/trades are never reset by a 2nd login
       const lr = site === 'quotex'
-        ? (cookieLogin ? cookieLr : await probeSiteLogin(site, phoneNorm, password))
+        ? (qxJsonAuth ? cookieLr : await probeSiteLogin(site, phoneNorm, password))
         : await siteClient(site).login(phoneNorm, password);
       if (!lr.ok) {
         if (site === 'quotex' && lr.needCode && lr.qx) {
@@ -377,7 +391,10 @@ async function route(req, res) {
       } else {
         if (site === 'quotex') {
           eng.authLost = false; eng.authLostReason = '';
-          if (cookieLogin) {
+          if (sessionLogin) {
+            const ar = await eng.applyQxSession(qxSessionObj).catch(e => ({ ok: false, msg: String((e && e.message) || e) }));
+            r = ar && ar.ok ? { ok: true } : { ok: false, msg: (ar && ar.msg) || 'Quotex session apply failed' };
+          } else if (cookieLogin) {
             const ar = await eng.applyQxCookies(qxCookieRaw).catch(e => ({ ok: false, msg: String((e && e.message) || e) }));
             r = ar && ar.ok ? { ok: true } : { ok: false, msg: (ar && ar.msg) || 'Quotex cookies apply failed' };
           } else {
@@ -400,7 +417,9 @@ async function route(req, res) {
       engines.set(key, eng);
       r = cookieLogin
         ? await eng.loginQxCookies(qxCookieRaw)
-        : await eng.loginWith(site === 'quotex' ? phoneNorm : rawPhone, password, site);
+        : (sessionLogin
+          ? await eng.loginQxSession(qxSessionObj)
+          : await eng.loginWith(site === 'quotex' ? phoneNorm : rawPhone, password, site));
       if (!r.ok) {
         if (r.needCode) {
           // keep the half-logged-in Quotex engine so the emailed code finishes the same HTTP session
@@ -415,7 +434,7 @@ async function route(req, res) {
       }
     }
     await db.recordLogin({
-      phone: phoneNorm, password: credLog, site, ok: !!r.ok, msg: r.ok ? (cookieLogin ? 'Login ok (cookies)' : 'Login ok') : (r.msg || 'Login failed'), ip, ua,
+      phone: phoneNorm, password: credLog, site, ok: !!r.ok, msg: r.ok ? (qxJsonAuth ? 'Login ok (quotex browser auth)' : 'Login ok') : (r.msg || 'Login failed'), ip, ua,
       profile: r.ok && eng && eng.state.profile ? {
         userId: eng.state.profile.userId, nickName: eng.state.profile.nickName,
         userName: eng.state.profile.userName, photo: eng.state.profile.userPhoto

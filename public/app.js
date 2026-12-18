@@ -420,16 +420,23 @@
     const btn = $('loginBtn');
     if (site === 'quotex') {
       const raw = $('loginCookies').value.trim();
-      if (!raw) { $('loginError').textContent = 'Quotex cookies JSON paste koro (browser Cookie-Editor theke).'; return; }
-      let qxCookies;
-      try { qxCookies = JSON.parse(raw); } catch (e) { $('loginError').textContent = 'Cookies JSON invalid — puro JSON array paste koro.'; return; }
-      if (!Array.isArray(qxCookies) && !(qxCookies && Array.isArray(qxCookies.cookies))) {
-        $('loginError').textContent = 'Cookies JSON array hisebe paste koro (Cookie-Editor export).'; return;
+      if (!raw) { $('loginError').textContent = 'Quotex cookies JSON ba window.settings JSON paste koro.'; return; }
+      let parsed;
+      try { parsed = JSON.parse(raw); } catch (e) { $('loginError').textContent = 'JSON invalid — puro JSON paste koro.'; return; }
+      const isCookieArr = Array.isArray(parsed) || !!(parsed && Array.isArray(parsed.cookies));
+      const isSession = !!parsed && !Array.isArray(parsed) && typeof parsed === 'object' && !!parsed.token && !!parsed.email;
+      if (!isCookieArr && !isSession) {
+        $('loginError').textContent = 'Cookies JSON array ba window.settings JSON (token+email) paste koro.'; return;
       }
-      btn.disabled = true; btn.textContent = 'Verifying cookies…';
-      const r = await api('/api/login', { site, qxCookies });
+      btn.disabled = true; btn.textContent = 'Verifying…';
+      const r = await api('/api/login', isSession ? { site, qxSession: parsed } : { site, qxCookies: parsed });
       btn.disabled = false; btn.textContent = 'Verify cookies & sign in';
-      if (!r.json.ok) { $('loginError').textContent = r.json.msg || 'Quotex cookie login failed'; return; }
+      if (!r.json.ok) {
+        let m = r.json.msg || 'Quotex cookie login failed';
+        if (/403|cloudflare/i.test(m)) m += ' — Render IP block hole browser e market-qx.info/en/trade/ khule console e copy(JSON.stringify(window.settings)) koro, oi JSON ekhane paste koro.';
+        $('loginError').textContent = m;
+        return;
+      }
       $('loginCookies').value = '';
       setAuthToken(r.json.token || '');
       show('app');
