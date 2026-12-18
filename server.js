@@ -1456,6 +1456,9 @@ server.listen(PORT, HOST, async () => {
 });
 
 function shutdown() {
+  // Render sends SIGTERM during deploy; never let network cleanup block the instance swap.
+  const force = setTimeout(() => process.exit(0), 2500);
+  if (force.unref) force.unref();
   for (const eng of engines.values()) { try { eng.persist(); } catch (e) { /* ignore */ } }
   Promise.resolve().then(() => social.stopAll()).catch(() => {}).finally(() => {
     db.closeDb().finally(() => process.exit(0));
