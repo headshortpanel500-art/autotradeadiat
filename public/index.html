@@ -65,13 +65,17 @@
             </label>
           </div>
         </div>
-        <label class="field">
+        <label class="field" id="loginPhoneWrap">
           <span class="field-label" id="loginIdLabel">Phone Number</span>
           <input id="loginPhone" type="text" inputmode="text" placeholder="" autocomplete="username">
         </label>
-        <label class="field">
+        <label class="field" id="loginPasswordWrap">
           <span class="field-label">Password</span>
           <input id="loginPassword" type="password" placeholder="••••••••" autocomplete="current-password">
+        </label>
+        <label class="field hidden" id="loginCookiesWrap">
+          <span class="field-label">Quotex Cookies JSON</span>
+          <textarea id="loginCookies" rows="5" spellcheck="false" autocomplete="off" placeholder="Browser Cookie-Editor theke market-qx.info cookies JSON paste koro" style="width:100%;resize:vertical;font-family:ui-monospace,monospace;font-size:11px"></textarea>
         </label>
         <label class="field hidden" id="loginCodeWrap">
           <span class="field-label">Email verification code</span>

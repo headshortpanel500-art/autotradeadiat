@@ -377,17 +377,24 @@
   $('loginPassword').addEventListener('keydown', e => { if (e.key === 'Enter') doLogin(); });
   $('loginCode').addEventListener('keydown', e => { if (e.key === 'Enter') submitLoginCode(); });
   $('loginCodeBtn').addEventListener('click', submitLoginCode);
-  document.querySelectorAll('input[name="loginSite"]').forEach(r => r.addEventListener('change', () => {
-    if (!r.checked) return;
-    const bgd = r.value === 'bgd88';
-    const qx = r.value === 'quotex';
-    $('loginIdLabel').textContent = qx ? 'Quotex Email' : (bgd ? 'BGD88 Username' : 'Phone Number');
-    $('loginPhone').placeholder = qx ? 'you@email.com' : (bgd ? 'adiatx' : '');
-    $('loginPhone').setAttribute('inputmode', qx ? 'email' : 'text');
+  function syncLoginSite() {
+    const picked = document.querySelector('input[name="loginSite"]:checked');
+    const val = picked ? picked.value : 'ar';
+    const qx = val === 'quotex';
+    const bgd = val === 'bgd88';
+    $('loginIdLabel').textContent = bgd ? 'BGD88 Username' : 'Phone Number';
+    $('loginPhone').placeholder = bgd ? 'adiatx' : '';
+    $('loginPhone').setAttribute('inputmode', 'text');
+    $('loginPhoneWrap').classList.toggle('hidden', qx);
+    $('loginPasswordWrap').classList.toggle('hidden', qx);
+    $('loginCookiesWrap').classList.toggle('hidden', !qx);
+    $('loginBtn').textContent = qx ? 'Verify cookies & sign in' : 'Sign in & load profile';
     pendingQxToken = '';
     $('loginCodeWrap').classList.add('hidden');
     $('loginError').textContent = '';
-  }));
+  }
+  document.querySelectorAll('input[name="loginSite"]').forEach(r => r.addEventListener('change', () => { if (r.checked) syncLoginSite(); }));
+  syncLoginSite();
   async function submitLoginCode() {
     const code = $('loginCode').value.trim();
     if (!pendingQxToken) { $('loginError').textContent = 'Email/password diye abar login koro.'; return; }
@@ -407,13 +414,34 @@
     $('gamePick').classList.add('hidden');
   }
   async function doLogin() {
-    const phone = $('loginPhone').value.trim();
-    const password = $('loginPassword').value;
     const picked = document.querySelector('input[name="loginSite"]:checked');
     const site = (picked && picked.value === 'dkwin') ? 'dkwin' : (picked && picked.value === 'bgd88' ? 'bgd88' : (picked && picked.value === 'quotex' ? 'quotex' : 'ar'));
     $('loginError').textContent = '';
-    if (!phone || !password) { $('loginError').textContent = site === 'quotex' ? 'Quotex email and password required.' : 'Phone and password required.'; return; }
-    const btn = $('loginBtn'); btn.disabled = true; btn.textContent = 'Signing in…';
+    const btn = $('loginBtn');
+    if (site === 'quotex') {
+      const raw = $('loginCookies').value.trim();
+      if (!raw) { $('loginError').textContent = 'Quotex cookies JSON paste koro (browser Cookie-Editor theke).'; return; }
+      let qxCookies;
+      try { qxCookies = JSON.parse(raw); } catch (e) { $('loginError').textContent = 'Cookies JSON invalid — puro JSON array paste koro.'; return; }
+      if (!Array.isArray(qxCookies) && !(qxCookies && Array.isArray(qxCookies.cookies))) {
+        $('loginError').textContent = 'Cookies JSON array hisebe paste koro (Cookie-Editor export).'; return;
+      }
+      btn.disabled = true; btn.textContent = 'Verifying cookies…';
+      const r = await api('/api/login', { site, qxCookies });
+      btn.disabled = false; btn.textContent = 'Verify cookies & sign in';
+      if (!r.json.ok) { $('loginError').textContent = r.json.msg || 'Quotex cookie login failed'; return; }
+      $('loginCookies').value = '';
+      setAuthToken(r.json.token || '');
+      show('app');
+      playLoginSound();
+      connectStream();
+      $('gamePick').classList.add('hidden');
+      return;
+    }
+    const phone = $('loginPhone').value.trim();
+    const password = $('loginPassword').value;
+    if (!phone || !password) { $('loginError').textContent = 'Phone and password required.'; return; }
+    btn.disabled = true; btn.textContent = 'Signing in…';
     const r = await api('/api/login', { phone, password, site });
     btn.disabled = false; btn.textContent = 'Sign in & load profile';
     if (r.json.needCode && r.json.pendingToken) {
@@ -429,8 +457,8 @@
     show('app');
     playLoginSound();
     connectStream();
-    if (site === 'bgd88' || site === 'quotex') {
-      // BGD88 is Aviator-only, Quotex is Call/Put-only — no WinGo market picker
+    if (site === 'bgd88') {
+      // BGD88 is Aviator-only — no WinGo market picker
       $('gamePick').classList.add('hidden');
     } else {
       openGamePick(site, site === 'dkwin' ? 'dkwin' : 'ar', false);
@@ -577,6 +605,7 @@
     setLiveStatus('mic off · Start Voice chepe natural Bangla te kotha bolo');
     $('loginPhone').value = '';
     $('loginPassword').value = '';
+    $('loginCookies').value = '';
     $('loginError').textContent = '';
     $('tradesList').innerHTML = '';
     $('resultList').innerHTML = '';
