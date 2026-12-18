@@ -52,6 +52,13 @@
   .soc-kv .v.err { color: var(--rose-hi); font-family: var(--font-sans); font-size: 11.5px; }
 
   .soc-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  .soc-mode-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 10px 0 4px; }
+  .soc-mode-btn { display: inline-flex; align-items: center; gap: 8px; height: 46px; padding: 0 18px; border-radius: 12px; border: 1px solid rgba(148,163,184,.35); background: rgba(148,163,184,.1); color: var(--text-2); font-weight: 700; font-size: 14px; letter-spacing: .4px; cursor: pointer; transition: .15s; }
+  .soc-mode-btn::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: currentColor; opacity: .85; }
+  .soc-mode-btn.on { border-color: rgba(16,185,129,.55); background: rgba(16,185,129,.16); color: var(--emerald-hi); box-shadow: 0 0 18px rgba(16,185,129,.18); }
+  .soc-mode-btn.off { border-color: rgba(244,63,94,.45); background: rgba(244,63,94,.10); color: var(--rose-hi); }
+  .soc-mode-btn:disabled { opacity: .55; cursor: default; }
+  .soc-mode-hint { font-size: 11px; color: var(--text-faint); }
   .soc-actions .btn { height: 36px; padding: 0 14px; font-size: 12px; }
   .soc-msg { font-size: 11.5px; color: var(--text-dim); min-height: 16px; line-height: 1.45; }
   .soc-msg.ok { color: var(--emerald-hi); }
@@ -202,6 +209,10 @@
             <span id="fbStatusPill" class="soc-pill mut">idle</span>
           </div>
           <div class="soc-card-sub">Logged-in Facebook cookie diye Messenger DM watch kore. Notun message ele AI Adiat reply debe. Cookie shudhu server e save thake.</div>
+          <div class="soc-mode-row">
+            <button id="fbAiToggle" type="button" class="soc-mode-btn off" aria-pressed="false">AI MODE: OFF</button>
+            <span class="soc-mode-hint">On korle AI nije reply dibe · Off korle chup thakbe</span>
+          </div>
           <div class="soc-kv">
             <div class="k">Account</div><div class="v" id="fbUid">—</div>
             <div class="k">Saved cookies</div><div class="v" id="fbCookieCount">0</div>

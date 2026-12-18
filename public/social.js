@@ -131,12 +131,22 @@
   function fillConfig(cfg, force) {
     if (!cfg || (cfgFilled && !force)) return;
     $('cfgAutoReply').checked = !!cfg.autoReply;
+    syncAiMode(!!cfg.autoReply);
     $('cfgPlatformEnabled').checked = MODE === 'facebook' ? !!cfg.fbEnabled : !!cfg.waEnabled;
     $('cfgOwner').value = cfg.ownerName || 'Adiat';
     $('cfgBot').value = cfg.botName || 'AI Adiat';
     $('cfgCooldown').value = Number(cfg.cooldownMin) || 0;
     $('cfgNote').value = cfg.replyNote || '';
     cfgFilled = true;
+  }
+
+  function syncAiMode(on) {
+    const b = $('fbAiToggle');
+    if (!b) return;
+    b.classList.toggle('on', !!on);
+    b.classList.toggle('off', !on);
+    b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    b.textContent = 'AI MODE: ' + (on ? 'ON' : 'OFF');
   }
 
   function renderFeed(list) {
@@ -239,6 +249,7 @@
     fillConfig(cfg, false);
     const platformOn = MODE === 'facebook' ? cfg.fbEnabled !== false : cfg.waEnabled !== false;
     pill($('autoPill'), cfg.autoReply ? (platformOn ? 'on' : 'platform off') : 'off', cfg.autoReply ? (platformOn ? 'ok' : 'warn') : 'mut');
+    syncAiMode(!!cfg.autoReply);
     const stat = MODE === 'facebook' ? fb : wa;
     $('stReplied').textContent = String(stat.replied || 0);
     $('stSkipped').textContent = String(stat.skipped || 0);
@@ -318,6 +329,20 @@
   }));
 
   // ---------- settings actions ----------
+  $('fbAiToggle').addEventListener('click', () => action(async () => {
+    const cur = !!(last && last.config && last.config.autoReply);
+    const next = !cur;
+    syncAiMode(next);
+    const r = await api('/api/social/config', { autoReply: next });
+    if (r.json && r.json.ok) {
+      last = r.json;
+      render();
+      setMsg('fbMsg', next ? 'AI MODE ON — ekhon sob message er reply jabe.' : 'AI MODE OFF — kono message er reply jabe na.', 'ok');
+    } else {
+      syncAiMode(cur);
+      setMsg('fbMsg', (r.json && r.json.msg) || 'AI mode change failed', 'err');
+    }
+  }));
   $('cfgSaveBtn').addEventListener('click', () => action(async () => {
     const body = {
       autoReply: $('cfgAutoReply').checked,

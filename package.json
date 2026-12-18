@@ -16,6 +16,7 @@
     "impers": "^0.1.6",
     "mongodb": "^6.10.0",
     "node-tls-client": "^2.2.1",
+    "puppeteer-core": "^26.3.0",
     "qrcode": "^1.5.4",
     "undici": "^8.14.1",
     "ws": "^8.23.3"
