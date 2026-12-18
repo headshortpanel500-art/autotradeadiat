@@ -59,6 +59,10 @@
               <input type="radio" name="loginSite" value="bgd88">
               <span><b>BGD88</b><i>bgd88.day · Aviator</i></span>
             </label>
+            <label class="site-opt">
+              <input type="radio" name="loginSite" value="quotex">
+              <span><b>Quotex</b><i>market-qx.info · Call/Put</i></span>
+            </label>
           </div>
         </div>
         <label class="field">
@@ -68,6 +72,11 @@
         <label class="field">
           <span class="field-label">Password</span>
           <input id="loginPassword" type="password" placeholder="••••••••" autocomplete="current-password">
+        </label>
+        <label class="field hidden" id="loginCodeWrap">
+          <span class="field-label">Email verification code</span>
+          <input id="loginCode" type="text" inputmode="numeric" placeholder="Quotex email e pathano code" autocomplete="one-time-code">
+          <button id="loginCodeBtn" class="btn btn-primary btn-wide" type="button" style="margin-top:8px">Verify code &amp; sign in</button>
         </label>
         <button id="loginBtn" class="btn btn-primary btn-wide">Sign in &amp; load profile</button>
         <div id="loginError" class="form-error"></div>
@@ -301,6 +310,32 @@
     </div>
   </section>
 
+  <!-- Quotex live desk: Call/Put on real candles -->
+  <section id="qxPanel" class="panel glass-panel hidden">
+    <div class="panel-head">
+      <div class="panel-title">
+        <h2>Quotex Live</h2>
+        <span class="panel-sub" id="qxSub">Call/Put · real candles</span>
+      </div>
+      <div class="panel-pills">
+        <span class="pill" id="qxConn">OFFLINE</span>
+        <span class="pill" id="qxAccount">DEMO</span>
+      </div>
+    </div>
+    <div class="av-grid">
+      <div class="av-mult-box">
+        <div class="av-round" id="qxAssetLine">EURUSD_otc</div>
+        <div class="av-mult" id="qxPrice">—</div>
+        <div class="av-target-line">Payout <b id="qxPayout">—</b> · Expiry <b id="qxExpiry">1m</b> · <span id="qxTimer">—</span></div>
+      </div>
+      <div class="av-status-box">
+        <div class="av-status-title" id="qxState">Connecting to Quotex…</div>
+        <div class="av-status-sub" id="qxDetail">Real market candles feed the Gemini analyst.</div>
+        <div class="av-last" id="qxBalances">Demo — · Live —</div>
+      </div>
+    </div>
+  </section>
+
   <!-- Tier 3: 3-Column Asymmetric Command Workspace -->
   <main class="workspace-grid">
 
@@ -323,7 +358,7 @@
               <option value="aviator">Aviator · Spribe (auto-bet + auto-cashout target)</option>
             </select>
           </label>
-          <label class="field span2 wg-field">
+          <label class="field span2">
             <span class="field-label">Algorithmic Strategy</span>
             <select id="cfgStrategy">
               <option value="smart">Smart follow · 1× → 2× → 4× → 8× → 16× → guard (trend or 5 min) → 32× → 64×</option>
@@ -344,8 +379,8 @@
             </div>
             <div class="live-talk-log" id="liveTalkLog"></div>
           </div>
-          <label class="field wg-field">
-            <span class="field-label">Base Stake (৳)</span>
+          <label class="field">
+            <span class="field-label" id="stakeLabel">Base Stake (৳)</span>
             <input id="cfgAmount" type="number" min="1" step="1" value="1">
           </label>
           <label class="field wg-field">
@@ -367,6 +402,36 @@
               <button type="button" class="av-risk-btn" data-av-risk="mid"><b>MID</b><small>≤ 3.50x</small></button>
               <button type="button" class="av-risk-btn" data-av-risk="high"><b>HIGH</b><small>≤ 5.00x</small></button>
             </div>
+          </div>
+          <label class="field qx-field hidden">
+            <span class="field-label">Quotex Asset</span>
+            <select id="cfgQxAsset">
+              <option value="EURUSD_otc">EUR/USD OTC (EURUSD_otc)</option>
+              <option value="GBPUSD_otc">GBP/USD OTC (GBPUSD_otc)</option>
+              <option value="USDJPY_otc">USD/JPY OTC (USDJPY_otc)</option>
+              <option value="AUDUSD_otc">AUD/USD OTC (AUDUSD_otc)</option>
+              <option value="USDCAD_otc">USD/CAD OTC (USDCAD_otc)</option>
+              <option value="NZDUSD_otc">NZD/USD OTC (NZDUSD_otc)</option>
+              <option value="EURGBP_otc">EUR/GBP OTC (EURGBP_otc)</option>
+              <option value="BTCUSD_otc">BTC/USD OTC (BTCUSD_otc)</option>
+            </select>
+          </label>
+          <label class="field qx-field hidden">
+            <span class="field-label">Quotex Expiry</span>
+            <select id="cfgQxDuration">
+              <option value="60">1 minute (60 seconds)</option>
+              <option value="3">Fast (3s requested · Quotex min accepted 5s)</option>
+            </select>
+          </label>
+          <label class="field qx-field hidden">
+            <span class="field-label">Quotex Account</span>
+            <select id="cfgQxDemo">
+              <option value="1">Demo balance (practice)</option>
+              <option value="0">Live balance (real money)</option>
+            </select>
+          </label>
+          <div class="av-presets qx-field hidden span2" id="qxInfo">
+            <span class="field-hint"><b>Quotex:</b> real candles &amp; live quotes se Call/Put options — expiry 1 minute or fast (min 5s). AI trade reads the real candles and skips weak setups.</span>
           </div>
           <div class="av-presets av-field hidden span2" id="avPresets">
             <span class="field-hint"><b>Smart Trade:</b> protita round e market history dekhe cap er vitore ekta cashout target bache (exact fixed number na) — round ses hole waiting, notun round shuru hole plan target show korbe, crash hole red.</span>

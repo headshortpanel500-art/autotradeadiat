@@ -372,31 +372,65 @@
   }
 
   // ---------- login ----------
+  let pendingQxToken = '';
   $('loginBtn').addEventListener('click', doLogin);
   $('loginPassword').addEventListener('keydown', e => { if (e.key === 'Enter') doLogin(); });
+  $('loginCode').addEventListener('keydown', e => { if (e.key === 'Enter') submitLoginCode(); });
+  $('loginCodeBtn').addEventListener('click', submitLoginCode);
   document.querySelectorAll('input[name="loginSite"]').forEach(r => r.addEventListener('change', () => {
-    const bgd = r.checked && r.value === 'bgd88';
-    $('loginIdLabel').textContent = bgd ? 'BGD88 Username' : 'Phone Number';
-    $('loginPhone').placeholder = bgd ? 'adiatx' : '';
+    if (!r.checked) return;
+    const bgd = r.value === 'bgd88';
+    const qx = r.value === 'quotex';
+    $('loginIdLabel').textContent = qx ? 'Quotex Email' : (bgd ? 'BGD88 Username' : 'Phone Number');
+    $('loginPhone').placeholder = qx ? 'you@email.com' : (bgd ? 'adiatx' : '');
+    $('loginPhone').setAttribute('inputmode', qx ? 'email' : 'text');
+    pendingQxToken = '';
+    $('loginCodeWrap').classList.add('hidden');
+    $('loginError').textContent = '';
   }));
+  async function submitLoginCode() {
+    const code = $('loginCode').value.trim();
+    if (!pendingQxToken) { $('loginError').textContent = 'Email/password diye abar login koro.'; return; }
+    if (!code) { $('loginError').textContent = 'Email e pathano code ta dao.'; return; }
+    const btn = $('loginCodeBtn'); btn.disabled = true; btn.textContent = 'Verifying…';
+    const r = await api('/api/login/code', { pendingToken: pendingQxToken, code });
+    btn.disabled = false; btn.textContent = 'Verify code & sign in';
+    if (!r.json.ok) { $('loginError').textContent = r.json.msg || 'Verification failed'; return; }
+    pendingQxToken = '';
+    $('loginCodeWrap').classList.add('hidden');
+    $('loginCode').value = '';
+    setAuthToken(r.json.token || '');
+    $('loginPassword').value = '';
+    show('app');
+    playLoginSound();
+    connectStream();
+    $('gamePick').classList.add('hidden');
+  }
   async function doLogin() {
     const phone = $('loginPhone').value.trim();
     const password = $('loginPassword').value;
     const picked = document.querySelector('input[name="loginSite"]:checked');
-    const site = (picked && picked.value === 'dkwin') ? 'dkwin' : (picked && picked.value === 'bgd88' ? 'bgd88' : 'ar');
+    const site = (picked && picked.value === 'dkwin') ? 'dkwin' : (picked && picked.value === 'bgd88' ? 'bgd88' : (picked && picked.value === 'quotex' ? 'quotex' : 'ar'));
     $('loginError').textContent = '';
-    if (!phone || !password) { $('loginError').textContent = 'Phone and password required.'; return; }
+    if (!phone || !password) { $('loginError').textContent = site === 'quotex' ? 'Quotex email and password required.' : 'Phone and password required.'; return; }
     const btn = $('loginBtn'); btn.disabled = true; btn.textContent = 'Signing in…';
     const r = await api('/api/login', { phone, password, site });
     btn.disabled = false; btn.textContent = 'Sign in & load profile';
+    if (r.json.needCode && r.json.pendingToken) {
+      pendingQxToken = r.json.pendingToken;
+      $('loginCodeWrap').classList.remove('hidden');
+      $('loginCode').focus();
+      $('loginError').textContent = r.json.msg || 'Email e pathano verification code dao.';
+      return;
+    }
     if (!r.json.ok) { $('loginError').textContent = r.json.msg || 'Login failed'; return; }
     setAuthToken(r.json.token || '');
     $('loginPassword').value = '';
     show('app');
     playLoginSound();
     connectStream();
-    if (site === 'bgd88') {
-      // BGD88 is Aviator-only — the Spribe bot auto-connects after login
+    if (site === 'bgd88' || site === 'quotex') {
+      // BGD88 is Aviator-only, Quotex is Call/Put-only — no WinGo market picker
       $('gamePick').classList.add('hidden');
     } else {
       openGamePick(site, site === 'dkwin' ? 'dkwin' : 'ar', false);
@@ -424,35 +458,39 @@
     return !!(s.profile || s.status === 'running' || (s.session && s.session.id));
   }
   function siteLabel(site) {
-    return site === 'bgd88' ? 'BGD88' : (site === 'dkwin' ? 'DK Win' : 'BDT Game');
+    return site === 'bgd88' ? 'BGD88' : (site === 'dkwin' ? 'DK Win' : (site === 'quotex' ? 'Quotex' : 'BDT Game'));
   }
   function snapSite(s) {
-    if (s && s.game && (s.game.site === 'dkwin' || s.game.site === 'bgd88')) return s.game.site;
-    return (state && state.game && (state.game.site === 'dkwin' || state.game.site === 'bgd88')) ? state.game.site : 'ar';
+    if (s && s.game && (s.game.site === 'dkwin' || s.game.site === 'bgd88' || s.game.site === 'quotex')) return s.game.site;
+    return (state && state.game && (state.game.site === 'dkwin' || state.game.site === 'bgd88' || state.game.site === 'quotex')) ? state.game.site : 'ar';
   }
   function snapMarket(s, fallbackSite) {
     const p = s && s.game && s.game.provider;
     if (p === 'tb902') return 'tb902';
     if (p === 'aviator') return 'aviator';
+    if (p === 'quotex') return 'quotex';
     const site = s ? snapSite(s) : (fallbackSite === 'dkwin' ? 'dkwin' : 'ar');
     return site === 'dkwin' ? 'dkwin' : 'ar';
   }
 
   function openGamePick(site, current, allowClose) {
-    site = site === 'dkwin' ? 'dkwin' : (site === 'bgd88' ? 'bgd88' : 'ar');
+    site = site === 'dkwin' ? 'dkwin' : (site === 'bgd88' ? 'bgd88' : (site === 'quotex' ? 'quotex' : 'ar'));
     const dk = site === 'dkwin';
     const bgd = site === 'bgd88';
+    const qx = site === 'quotex';
     gamePickSite = site;
-    gamePickActive = current === 'tb902' ? 'tb902' : (current === 'aviator' ? 'aviator' : (bgd ? 'aviator' : (dk ? 'dkwin' : 'ar')));
+    gamePickActive = current === 'tb902' ? 'tb902' : (current === 'aviator' ? 'aviator' : (qx ? 'quotex' : (bgd ? 'aviator' : (dk ? 'dkwin' : 'ar'))));
     gamePickCanClose = !!allowClose;
     const sfx = dk ? 'dk' : 'ar';
-    const opts = bgd ? [
+    const opts = qx ? [
+      { provider: 'quotex', img: '/games/aviator-ar.png', name: 'Quotex Call / Put', site: 'Quotex · OTC options', note: '1 minute + fast 5s markets · demo/live · AI reads real candles', tag: 'THIS SITE', off: false }
+    ] : (bgd ? [
       { provider: 'aviator', img: '/games/aviator-' + sfx + '.png', name: 'Aviator', site: 'BGD88 · Spribe', note: 'Smart Trade bot · low ≤2x / mid ≤3.5x / high ≤5x dynamic cashout · stake from ৳10', tag: 'BOT', off: false }
     ] : [
       { provider: dk ? 'dkwin' : 'ar', img: '/games/wingo30s-' + sfx + '.png', name: 'WinGo 30s', site: dk ? 'DK Win' : 'BDT Game', note: 'Classic 30s round · site game wallet · AI + Live Market', tag: 'THIS SITE', off: false },
       { provider: 'tb902', img: '/games/wingo902-' + sfx + '.png', name: 'WinGo Original 902', site: dk ? 'DK Win · Original' : 'BDT Game · Original', note: 'Green card · 30s · live WSS room · AI + Live Market', tag: 'ORIGINAL', off: false },
       { provider: 'aviator', img: '/games/aviator-' + sfx + '.png', name: 'Aviator', site: dk ? 'DK Win · Spribe' : 'BDT Game · Spribe', note: 'Smart Trade bot · low ≤2x / mid ≤3.5x / high ≤5x dynamic cashout · stake from ৳10', tag: 'BOT', off: false }
-    ];
+    ]);
     const wrap = $('gpOpts');
     wrap.innerHTML = opts.map(o => {
       const on = o.provider === gamePickActive;
@@ -473,18 +511,18 @@
     if (!btn || btn.disabled) return;
     const provider = btn.dataset.provider;
     const dk = gamePickSite === 'dkwin';
-    const target = provider === 'tb902' ? 'tb902' : (provider === 'aviator' ? 'aviator' : (dk ? 'dkwin' : 'ar'));
+    const target = provider === 'tb902' ? 'tb902' : (provider === 'aviator' ? 'aviator' : (provider === 'quotex' ? 'quotex' : (dk ? 'dkwin' : 'ar')));
     if (target === gamePickActive) {
       $('gamePick').classList.add('hidden');
       return;
     }
     $('gpOpts').querySelectorAll('button').forEach(b => { b.disabled = true; });
-    hint($('gpHint'), 'Connecting ' + (target === 'tb902' ? 'WinGo Original 902' : (target === 'aviator' ? 'Aviator' : 'WinGo 30s')) + '…', '');
+    hint($('gpHint'), 'Connecting ' + (target === 'tb902' ? 'WinGo Original 902' : (target === 'aviator' ? 'Aviator' : (target === 'quotex' ? 'Quotex' : 'WinGo 30s'))) + '…', '');
     const r = await api('/api/settings', { provider: target });
     if (r.json && r.json.ok !== false) {
       settingsDirty = false;
       gamePickActive = target;
-      $('cfgProvider').value = target === 'tb902' ? 'tb902' : (target === 'aviator' ? 'aviator' : 'ar');
+      $('cfgProvider').value = target === 'tb902' ? 'tb902' : (target === 'aviator' ? 'aviator' : (target === 'quotex' ? 'quotex' : 'ar'));
       $('gamePick').classList.add('hidden');
     } else {
       $('gpOpts').querySelectorAll('button').forEach(b => { b.disabled = false; });
@@ -557,7 +595,10 @@
       mode: $('cfgMode').value,
       strategy: $('cfgStrategy').value,
       stopLoss: Number($('cfgStopLoss').value),
-      stopProfit: Number($('cfgStopProfit').value)
+      stopProfit: Number($('cfgStopProfit').value),
+      qxAsset: $('cfgQxAsset').value,
+      qxDuration: Number($('cfgQxDuration').value) === 3 ? 3 : 60,
+      qxDemo: $('cfgQxDemo').value === '1'
     };
     // write-only: only send a key when the field actually holds one
     const k = ($('cfgAiKey').value || '').trim();
@@ -573,7 +614,7 @@
       if (r.json && r.json.ok !== false) settingsDirty = false;
     }, 260);
   }
-  ['cfgAmount', 'cfgAvAmount', 'cfgMode', 'cfgStrategy', 'cfgStopLoss', 'cfgStopProfit', 'cfgAiKey'].forEach(id => {
+  ['cfgAmount', 'cfgAvAmount', 'cfgMode', 'cfgStrategy', 'cfgStopLoss', 'cfgStopProfit', 'cfgAiKey', 'cfgQxAsset', 'cfgQxDuration', 'cfgQxDemo'].forEach(id => {
     $(id).addEventListener('input', () => { settingsDirty = true; pushSettings(); });
     $(id).addEventListener('change', () => { settingsDirty = true; pushSettings(); });
   });
@@ -663,6 +704,8 @@
     const isAv = (s.game && s.game.provider === 'aviator') || (s.settings && s.settings.provider === 'aviator');
     const siteNow = snapSite(s);
     const bgd = siteNow === 'bgd88';
+    const isQx = siteNow === 'quotex' || (s.game && s.game.provider === 'quotex') || (s.settings && s.settings.provider === 'quotex');
+    const qs = s.quotex || {};
     $('statusPill').classList.toggle('running', running);
     $('statusText').textContent = running ? 'RUNNING' : 'STOPPED';
 
@@ -688,6 +731,9 @@
       if (bgd) {
         chips.push('<span class="chip">BGD88 · Aviator only</span>');
         chips.push('<span class="chip">Wallet SAFE_BOX · BDT</span>');
+      } else if (isQx) {
+        chips.push('<span class="chip">Quotex · Call/Put options</span>');
+        chips.push('<span class="chip">' + (qs.demo !== false ? 'DEMO account' : 'LIVE real money') + ' · ' + esc(qs.asset || s.settings.qxAsset || 'EURUSD_otc') + '</span>');
       } else {
         chips.push('<span class="chip ' + (p.isAllowWithdraw ? 'ok' : '') + '">' + (p.isAllowWithdraw ? 'Withdraw enabled' : 'Withdraw locked') + '</span>');
         chips.push('<span class="chip">Integral ' + (p.integral != null ? p.integral : '—') + '</span>');
@@ -709,24 +755,28 @@
     }
 
     // wallets (number animation omitted: direct set for accuracy)
-    $('mainBalance').textContent = fmt(s.wallets.main);
-    $('playBalance').textContent = fmt(s.wallets.play);
+    $('mainBalance').textContent = isQx ? ('$' + (Number(s.wallets.main) || 0).toFixed(2)) : fmt(s.wallets.main);
+    $('playBalance').textContent = isQx ? ('$' + (Number(s.wallets.play) || 0).toFixed(2)) : fmt(s.wallets.play);
     const tbMode = (s.game && s.game.provider === 'tb902');
-    $('playWalletSub').textContent = isAv ? 'Used for Aviator bets (Spribe)' : (tbMode ? 'WinGo Original (902) wallet' : 'Used for WinGo 30s bets');
-    $('playWalletTag').textContent = isAv ? 'AVIATOR' : (tbMode ? 'ORIGINAL' : 'LOTTERY');
-    $('syncBtn').disabled = tbMode || bgd;
+    $('playWalletSub').textContent = isQx
+      ? ('Quotex ' + (qs.demo !== false ? 'Demo' : 'Live') + ' balance · $' + (Number(qs.demoBalance) || 0).toFixed(2) + ' demo / $' + (Number(qs.liveBalance) || 0).toFixed(2) + ' live')
+      : (isAv ? 'Used for Aviator bets (Spribe)' : (tbMode ? 'WinGo Original (902) wallet' : 'Used for WinGo 30s bets'));
+    $('playWalletTag').textContent = isQx ? 'QUOTEX' : (isAv ? 'AVIATOR' : (tbMode ? 'ORIGINAL' : 'LOTTERY'));
+    $('syncBtn').disabled = tbMode || bgd || isQx;
     $('syncBtn').title = bgd ? 'BGD88 has one SAFE_BOX wallet — top up there directly'
-      : (tbMode ? 'Original WinGo is funded inside HGNICE — use the site wallet transfer' : '');
+      : (isQx ? 'Quotex demo/live wallet switches with the Quotex Account setting' : (tbMode ? 'Original WinGo is funded inside HGNICE — use the site wallet transfer' : ''));
 
     // show the right execution fields for the chosen market
-    document.querySelectorAll('.wg-field').forEach(el => el.classList.toggle('hidden', isAv));
+    document.querySelectorAll('.wg-field').forEach(el => el.classList.toggle('hidden', isAv || isQx));
     document.querySelectorAll('.av-field').forEach(el => el.classList.toggle('hidden', !isAv));
+    document.querySelectorAll('.qx-field').forEach(el => el.classList.toggle('hidden', !isQx));
+    if ($('stakeLabel')) $('stakeLabel').textContent = isQx ? 'Base Stake ($)' : 'Base Stake (৳)';
     const provLabel = $('cfgProvider').closest('label');
-    if (provLabel) provLabel.classList.toggle('hidden', bgd);
+    if (provLabel) provLabel.classList.toggle('hidden', bgd || isQx);
 
     // settings — don't overwrite while user is typing
     if (!settingsDirty) {
-      const pv = (bgd || s.settings.provider === 'aviator') ? 'aviator' : (s.settings.provider === 'tb902' ? 'tb902' : 'ar');
+      const pv = bgd ? 'aviator' : (isQx ? 'quotex' : (s.settings.provider === 'aviator' ? 'aviator' : (s.settings.provider === 'tb902' ? 'tb902' : 'ar')));
       $('cfgProvider').value = pv;
       $('cfgAmount').value = s.settings.amount;
       $('cfgAvAmount').value = s.settings.avAmount != null ? s.settings.avAmount : 10;
@@ -735,6 +785,16 @@
       $('cfgStrategy').value = s.settings.strategy || 'smart';
       $('cfgStopLoss').value = s.settings.stopLoss;
       $('cfgStopProfit').value = s.settings.stopProfit;
+      const qxAssetSel = $('cfgQxAsset');
+      const wantAsset = s.settings.qxAsset || qs.asset || 'EURUSD_otc';
+      if (qxAssetSel && !Array.from(qxAssetSel.options).some(o => o.value === wantAsset)) {
+        const opt = document.createElement('option');
+        opt.value = wantAsset; opt.textContent = wantAsset;
+        qxAssetSel.appendChild(opt);
+      }
+      if (qxAssetSel) qxAssetSel.value = wantAsset;
+      if ($('cfgQxDuration')) $('cfgQxDuration').value = Number(s.settings.qxDuration) === 3 ? '3' : '60';
+      if ($('cfgQxDemo')) $('cfgQxDemo').value = s.settings.qxDemo === false ? '0' : '1';
     }
     const ai = s.ai || {};
     $('aiKeyState').textContent = ai.hasKey ? ('saved · ' + (ai.model || 'gemini')) : 'not saved';
@@ -742,19 +802,23 @@
     const stratRaw = s.settings.strategy || 'smart';
     const stratTxt = stratRaw === 'ai' ? 'AI · GEMINI' : (stratRaw === 'smart' ? 'SMART FOLLOW' : 'RANDOM SIDE');
     const avSettingsRisk = AV_RISK[s.settings.avRisk] ? s.settings.avRisk : 'mid';
-    $('modePill').textContent = isAv
-      ? ('AVIATOR · SMART ' + AV_RISK[avSettingsRisk].label + ' (≤' + AV_RISK[avSettingsRisk].cap.toFixed(2) + 'x) · ৳' + Number(s.settings.avAmount || 10))
-      : (stratTxt + ' · ' + famTxt);
+    $('modePill').textContent = isQx
+      ? ('QUOTEX · ' + qs.asset + ' · ' + (Number(qs.duration) === 3 ? '3s (min 5s)' : '1m') + ' · ' + (qs.demo !== false ? 'DEMO' : 'LIVE') + ' · ' + stratTxt)
+      : (isAv
+        ? ('AVIATOR · SMART ' + AV_RISK[avSettingsRisk].label + ' (≤' + AV_RISK[avSettingsRisk].cap.toFixed(2) + 'x) · ৳' + Number(s.settings.avAmount || 10))
+        : (stratTxt + ' · ' + famTxt));
 
     // active game + connection state
     const g = s.game || {};
     const gameShort = g.short || 'WinGo';
-    $('gameSub').textContent = isAv ? ('Aviator · ' + siteLabel(g.site) + ' · Spribe')
-      : (gameShort + (g.provider === 'tb902' ? ' · Original' : (g.provider === 'dkwin' ? ' · DK Win' : ' · BDT Game')));
-    $('walletSiteTag').textContent = g.site === 'bgd88' ? 'BGD88' : ((g.site === 'dkwin' || g.provider === 'dkwin') ? 'DK WIN' : 'HGNICE');
-    $('gameResultPill').textContent = gameShort;
-    $('switchMarketBtn').textContent = 'Market: ' + (g.provider === 'tb902' ? 'WinGo 902' : (isAv ? 'Aviator' : 'WinGo 30s'));
-    $('switchMarketBtn').classList.toggle('hidden', bgd);
+    $('gameSub').textContent = isQx
+      ? ('Quotex · ' + (qs.asset || 'EURUSD_otc') + ' · ' + (Number(qs.duration) === 3 ? 'fast 3s requested (min 5s)' : '1 minute') + ' · ' + (qs.demo !== false ? 'DEMO' : 'LIVE'))
+      : (isAv ? ('Aviator · ' + siteLabel(g.site) + ' · Spribe')
+        : (gameShort + (g.provider === 'tb902' ? ' · Original' : (g.provider === 'dkwin' ? ' · DK Win' : ' · BDT Game'))));
+    $('walletSiteTag').textContent = isQx ? 'QUOTEX' : (g.site === 'bgd88' ? 'BGD88' : ((g.site === 'dkwin' || g.provider === 'dkwin') ? 'DK WIN' : 'HGNICE'));
+    $('gameResultPill').textContent = isQx ? 'CALL / PUT' : gameShort;
+    $('switchMarketBtn').textContent = 'Market: ' + (isQx ? 'Quotex' : (g.provider === 'tb902' ? 'WinGo 902' : (isAv ? 'Aviator' : 'WinGo 30s')));
+    $('switchMarketBtn').classList.toggle('hidden', bgd || isQx);
     const conn = $('connPill');
     if (g.provider === 'ar' || g.provider === 'dkwin') { conn.textContent = 'API'; conn.className = 'pill live'; }
     else if (g.ready) { conn.textContent = 'LIVE'; conn.className = 'pill live'; }
@@ -767,13 +831,16 @@
       one_shot: 'single direct trade placed — auto bot off',
       insufficient_balance: 'insufficient game wallet balance', login_failed: 'login failed',
       session_expired: 'site session expired — website e abar login koro'
-    }[s.stopReason] || s.stopReason) : (running ? (isAv
-      ? 'Aviator Smart Trade · ' + AV_RISK[avSettingsRisk].label + ' risk (dynamic cashout under ' + AV_RISK[avSettingsRisk].cap.toFixed(2) + 'x) · ৳' + Number(s.settings.avAmount || 10) + ' every round · engine enforces SL/TP'
-      : (stratRaw === 'ai'
-        ? 'AI trade · Gemini reads the draws, balance and risk limits, skips weak rounds · engine enforces SL/TP · ' + gameShort
-        : (stratRaw === 'random'
-          ? 'One bet per round · fully random side every round (no zigzag guard) · double stake 1x → 2x → 4x → 8x → 16x → 32x → 64x · ' + gameShort
-          : 'One bet per round · follow last result · double stake 1x → 2x → 4x → 8x → 16x → zigzag guard (trend confirm or 5 min) → 32x → 64x · ' + gameShort))) : '');
+    }[s.stopReason] || s.stopReason) : (running ? (isQx
+      ? 'Quotex ' + (qs.asset || 'EURUSD_otc') + ' · ' + (Number(qs.duration) === 3 ? '3s requested (min 5s)' : '1 minute') + ' · ' + (qs.demo !== false ? 'DEMO' : 'LIVE') +
+        ' · ' + (stratRaw === 'ai' ? 'AI trade reads real candles, skips weak setups' : (stratRaw === 'random' ? 'random CALL/PUT every expiry' : 'smart follow last candle direction')) + ' · SL $' + Number(s.settings.stopLoss || 0).toFixed(2) + ' · TP $' + Number(s.settings.stopProfit || 0).toFixed(2)
+      : (isAv
+        ? 'Aviator Smart Trade · ' + AV_RISK[avSettingsRisk].label + ' risk (dynamic cashout under ' + AV_RISK[avSettingsRisk].cap.toFixed(2) + 'x) · ৳' + Number(s.settings.avAmount || 10) + ' every round · engine enforces SL/TP'
+        : (stratRaw === 'ai'
+          ? 'AI trade · Gemini reads the draws, balance and risk limits, skips weak rounds · engine enforces SL/TP · ' + gameShort
+          : (stratRaw === 'random'
+            ? 'One bet per round · fully random side every round (no zigzag guard) · double stake 1x → 2x → 4x → 8x → 16x → 32x → 64x · ' + gameShort
+            : 'One bet per round · follow last result · double stake 1x → 2x → 4x → 8x → 16x → zigzag guard (trend confirm or 5 min) → 32x → 64x · ' + gameShort)))) : '');
 
     // smart strip: phase + next stake
     const sm = s.smart || {};
@@ -793,6 +860,13 @@
       stripEl.innerHTML = '<span class="tag">SMART TRADE · ' + rp.label + '</span><span>' +
         'Stake <b>৳' + Number(s.settings.avAmount || 10) + '</b> · cap <b>≤' + rp.cap.toFixed(2) + 'x</b> · this round plan ' + planTxt + ' · ' + stateTxt +
         ' · balance ' + fmt(av.balance != null ? av.balance : s.wallets.play) + '</span>';
+    } else if (isQx && stratRaw !== 'ai') {
+      stripEl.className = 'smart-strip follow';
+      stripEl.innerHTML = '<span class="tag">QUOTEX</span><span>' +
+        '<b>' + esc(qs.asset || s.settings.qxAsset || 'EURUSD_otc') + '</b> · ' + (Number(qs.duration) === 3 ? '3s requested (min 5s)' : '1 minute') +
+        ' · ' + (qs.demo !== false ? 'DEMO' : 'LIVE') + ' · price <b>' + Number(qs.price || 0).toFixed(5) + '</b> · payout ' + Math.round(Number(qs.payout || 0)) + '%' +
+        ' · ' + (stratRaw === 'random' ? 'random CALL/PUT each expiry' : 'smart follow last candle direction') +
+        (qs.lastError ? ' · last error: ' + esc(qs.lastError) : '') + '</span>';
     } else if (stratRaw === 'ai') {
       const errTxt = ai.lastError ? ' · last error: ' + esc(ai.lastError) : '';
       const lossTxt = sm.lossStreak > 0 ? ' · ' + sm.lossStreak + ' loss' + (sm.lossStreak > 1 ? 'es' : '') + ' in a row' : '';
@@ -801,15 +875,15 @@
       let body;
       if (chopSince) {
         stripEl.className = 'smart-strip analyze';
-        body = '<b>Standing aside — choppy market</b> · sides alternating with no trend, so no bet against the pattern. ' +
-          'Resumes when one side repeats twice or in <b>' + chopSecs + 's</b>' + lossTxt;
+        body = '<b>Standing aside — choppy market</b> · ' + (isQx ? 'candles alternating with no trend' : 'sides alternating with no trend') + ', so no bet against the pattern. ' +
+          'Resumes when a direction repeats twice or in <b>' + chopSecs + 's</b>' + lossTxt;
       } else if (!ai.hasKey) {
         stripEl.className = 'smart-strip analyze';
         body = '<b>Gemini key missing</b> — paste your API key below, it stays on this server.';
       } else if (ai.last && ai.last.ok !== false) {
         stripEl.className = 'smart-strip follow';
         const side = String(ai.last.side || '').toUpperCase();
-        const amt = Number(ai.last.amount) > 0 ? ' ৳' + Number(ai.last.amount).toFixed(2) : '';
+        const amt = Number(ai.last.amount) > 0 ? (isQx ? ' $' : ' ৳') + Number(ai.last.amount).toFixed(2) : '';
         body = '<b>Gemini' + (side ? ' → ' + esc(side) + amt : ' → SKIP') + '</b> · ' + Math.round((Number(ai.last.confidence) || 0) * 100) +
           '% · ' + esc(ai.last.reason || '') + ' · ' + esc(ai.model || '') + ' · calls ' + Number(ai.calls || 0) + errTxt + lossTxt +
           (ai.last.say ? '<span class="ai-say">VOICE · ' + esc(ai.last.say) + '</span>' : '');
@@ -1022,10 +1096,47 @@
     // session-bound settings input lock state
     if (running) { /* keep editable: server logs changes live */ }
 
-    $('liveMarketPanel').classList.toggle('hidden', isAv);
+    $('liveMarketPanel').classList.toggle('hidden', isAv || isQx);
     $('avPanel').classList.toggle('hidden', !isAv);
+    if ($('qxPanel')) {
+      $('qxPanel').classList.toggle('hidden', !isQx);
+      if (isQx) renderQxPanel(s);
+    }
     if (isAv) renderAviator(s, running);
-    else renderLiveMarket(s, running);
+    else if (!isQx) renderLiveMarket(s, running);
+  }
+
+  // ---------- Quotex live desk ----------
+  function renderQxPanel(s) {
+    const q = s.quotex || {};
+    const running = s.status === 'running';
+    const dur = Number(q.duration) === 3 ? 3 : 60;
+    if ($('qxSub')) $('qxSub').textContent = 'Call/Put · real candles · ' + (q.asset || 'EURUSD_otc') + ' · ' + (dur === 3 ? 'fast 3s requested (min 5s)' : '1 minute');
+    if ($('qxAssetLine')) $('qxAssetLine').textContent = (q.asset || 'EURUSD_otc') + ' · ' + (dur === 3 ? 'fast' : '1 minute');
+    if ($('qxPrice')) $('qxPrice').textContent = q.price ? Number(q.price).toFixed(5) : '—';
+    if ($('qxPayout')) $('qxPayout').textContent = q.payout ? Math.round(Number(q.payout)) + '%' : '—';
+    if ($('qxExpiry')) $('qxExpiry').textContent = dur === 3 ? '3s → 5s min' : '60s';
+    const cur = s.current || {};
+    const rem = cur.endTime ? Math.max(0, Math.ceil((cur.endTime - Date.now()) / 1000)) : 0;
+    if ($('qxTimer')) $('qxTimer').textContent = rem ? rem + 's left' : 'waiting';
+    const conn = $('qxConn');
+    if (conn) {
+      if (q.ready) { conn.textContent = 'LIVE'; conn.className = 'pill live'; }
+      else if (q.connected) { conn.textContent = 'JOINING'; conn.className = 'pill warn'; }
+      else { conn.textContent = 'OFFLINE'; conn.className = 'pill warn'; }
+    }
+    if ($('qxAccount')) {
+      $('qxAccount').textContent = q.demo !== false ? 'DEMO' : 'LIVE REAL';
+      $('qxAccount').className = 'pill ' + (q.demo !== false ? 'warn' : 'live');
+    }
+    if ($('qxState')) {
+      const qs = s.settings || {};
+      $('qxState').textContent = q.ready
+        ? (running ? ('Auto-trade running · ' + String(qs.strategy || 'smart') + ' · stake $' + Number(qs.amount || 1).toFixed(2)) : 'Quotex ready · bot stopped')
+        : (q.lastError ? ('Quotex: ' + q.lastError) : 'Connecting to Quotex…');
+    }
+    if ($('qxDetail')) $('qxDetail').textContent = q.demo !== false ? 'DEMO account — practice balance, no real money at risk.' : 'LIVE account — real money USD balance.';
+    if ($('qxBalances')) $('qxBalances').textContent = 'Demo $' + Number(q.demoBalance || 0).toFixed(2) + ' · Live $' + Number(q.liveBalance || 0).toFixed(2);
   }
 
   // ---------- Aviator live desk ----------

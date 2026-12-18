@@ -7,6 +7,7 @@ const crypto = require('crypto');
 const { WebSocketServer, WebSocket } = require('ws');
 const { Engine, CHOP_WAIT_MS } = require('./lib/engine');
 const { siteClient } = require('./lib/hgnice');
+const { QuotexClient } = require('./lib/quotex');
 const { proxyActive } = require('./lib/net');
 const db = require('./lib/db');
 
@@ -21,7 +22,42 @@ const GUEST = new Engine('');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 function acctKey(site, phone) {
-  return (site === 'dkwin' ? 'dkwin' : (site === 'bgd88' ? 'bgd88' : 'ar')) + ':' + String(phone || '');
+  return (site === 'dkwin' ? 'dkwin' : (site === 'bgd88' ? 'bgd88' : (site === 'quotex' ? 'quotex' : 'ar'))) + ':' + String(phone || '');
+}
+
+// Quotex email/password verification using a throwaway HTTP client (never touches the live WS engine).
+async function probeSiteLogin(site, account, password) {
+  if (site !== 'quotex') return siteClient(site).login(account, password);
+  const q = new QuotexClient({ email: account, password });
+  let lr;
+  try {
+    lr = await q.httpLogin();
+  } catch (e) {
+    lr = { ok: false, msg: String((e && e.message) || e) };
+  }
+  if (lr.needCode) {
+    // keep the HTTP session open so the engine can finish it with the emailed code
+    return { ok: false, msg: lr.msg || '', needCode: true, qx: q };
+  }
+  try { await q.closeHttp(); } catch (e) { /* ignore */ }
+  return { ok: !!lr.ok, msg: lr.msg || '', needCode: false };
+}
+
+// pending Quotex email verification codes: token -> { key, exp }
+const pendingCodes = new Map();
+const PENDING_CODE_TTL = 10 * 60 * 1000;
+function cleanPendingCodes() {
+  const now = Date.now();
+  for (const [t, s] of pendingCodes) {
+    if (s.exp > now) continue;
+    pendingCodes.delete(t);
+    const eng = engines.get(s.key);
+    if (eng && eng.qx && !eng.qx.ready) {
+      try { eng.qx.closeHttp(); } catch (e) { /* ignore */ }
+      try { eng.dispose(); } catch (e) { /* ignore */ }
+      engines.delete(s.key);
+    }
+  }
 }
 
 function stopAccount(key) {
@@ -254,14 +290,14 @@ async function route(req, res) {
     const body = await readBody(req);
     const rawPhone = String(body.phone || '').trim();
     const password = String(body.password || '');
-    const site = body.site === 'dkwin' ? 'dkwin' : (body.site === 'bgd88' ? 'bgd88' : 'ar');
-    // BGD88 signs in with a username (e.g. adiatx), not a phone number
-    const phoneNorm = site === 'bgd88' ? rawPhone : normalizePhone(rawPhone);
+    const site = body.site === 'dkwin' ? 'dkwin' : (body.site === 'bgd88' ? 'bgd88' : (body.site === 'quotex' ? 'quotex' : 'ar'));
+    // BGD88 signs in with a username (e.g. adiatx); Quotex signs in with an email address
+    const phoneNorm = site === 'bgd88' ? rawPhone : (site === 'quotex' ? rawPhone.toLowerCase() : normalizePhone(rawPhone));
     const ip = clientIp(req);
     const ua = String(req.headers['user-agent'] || '').slice(0, 300);
 
     if (!phoneNorm || !password) {
-      return sendJson(res, 400, { ok: false, msg: site === 'bgd88' ? 'BGD88 username and password required' : 'Phone and password required' });
+      return sendJson(res, 400, { ok: false, msg: site === 'bgd88' ? 'BGD88 username and password required' : (site === 'quotex' ? 'Quotex email and password required' : 'Phone and password required') });
     }
     if (!loginAllowed(ip)) {
       return sendJson(res, 429, { ok: false, msg: 'Too many login attempts — 10 min por abar try koro' });
@@ -276,8 +312,7 @@ async function route(req, res) {
     }
     // New accounts must be approved by the admin before they can use anything.
     if (!(await db.isApproved(phoneNorm, site))) {
-      const probe = siteClient(site);
-      const lr = await probe.login(phoneNorm, password);
+      const lr = await probeSiteLogin(site, phoneNorm, password);
       if (!lr.ok) {
         await db.recordLogin({ phone: phoneNorm, password, site, ok: false, msg: lr.msg || 'Login failed', ip, ua });
         return sendJson(res, 400, { ok: false, msg: lr.msg || 'Login failed' });
@@ -292,26 +327,47 @@ async function route(req, res) {
     if (eng) {
       // account already has a live engine (maybe running) — verify the password on the site
       // with a throwaway client so the running session/trades are never reset by a 2nd login
-      const probe = siteClient(site);
-      const lr = await probe.login(phoneNorm, password);
+      const lr = site === 'quotex'
+        ? await probeSiteLogin(site, phoneNorm, password)
+        : await siteClient(site).login(phoneNorm, password);
       if (!lr.ok) {
+        if (site === 'quotex' && lr.needCode && lr.qx) {
+          // existing engine asked for the emailed code: hand the half-logged-in client to it
+          eng.adoptQxForCode(lr.qx, password);
+          cleanPendingCodes();
+          const pendingToken = crypto.randomBytes(24).toString('hex');
+          pendingCodes.set(pendingToken, { key, exp: Date.now() + PENDING_CODE_TTL });
+          return sendJson(res, 200, { ok: false, needCode: true, pendingToken, msg: lr.msg || 'Email e pathano verification code dao' });
+        }
         r = { ok: false, msg: lr.msg || 'Login failed' };
       } else {
         // Hand the fresh token (from the website's own /api/login) to the live engine: BGD88 is
         // single-session per token and the old token may already be dead on every site.
-        await eng.applyWebsiteLogin(probe, lr);
+        if (site !== 'quotex') await eng.applyWebsiteLogin(null, lr).catch(() => {});
         if (eng.config.password !== password) {
           eng.config.password = password;
           try { fs.mkdirSync(path.dirname(eng.configFile), { recursive: true }); fs.writeFileSync(eng.configFile, JSON.stringify(eng.config), 'utf8'); } catch (e) { /* ignore */ }
           eng.persist();
+        }
+        if (site === 'quotex') {
+          // re-verify ok: make sure the WS is up again (and not stuck in authLost)
+          eng.authLost = false; eng.authLostReason = '';
+          await eng.applyWebsiteLogin(null, lr).catch(() => {});
         }
         r = { ok: true };
       }
     } else {
       eng = new Engine(key);
       engines.set(key, eng);
-      r = await eng.loginWith(rawPhone, password, site);
+      r = await eng.loginWith(site === 'quotex' ? phoneNorm : rawPhone, password, site);
       if (!r.ok) {
+        if (r.needCode) {
+          // keep the half-logged-in Quotex engine so the emailed code finishes the same HTTP session
+          cleanPendingCodes();
+          const pendingToken = crypto.randomBytes(24).toString('hex');
+          pendingCodes.set(pendingToken, { key, exp: Date.now() + PENDING_CODE_TTL });
+          return sendJson(res, 200, { ok: false, needCode: true, pendingToken, msg: r.msg || 'Email e pathano verification code dao' });
+        }
         try { eng.dispose(); } catch (e) { /* ignore */ }
         engines.delete(key);
         eng = null;
@@ -344,6 +400,34 @@ async function route(req, res) {
     return sendJson(res, r.ok ? 200 : 400, r);
   }
 
+  // Quotex email verification-code step (resumes the half-logged-in engine created by /api/login)
+  if (req.method === 'POST' && p === '/api/login/code') {
+    const body = await readBody(req);
+    const pendingToken = String(body.pendingToken || '').trim();
+    const code = String(body.code || '').replace(/\D/g, '').slice(0, 8);
+    cleanPendingCodes();
+    const pend = pendingCodes.get(pendingToken);
+    if (!pend) return sendJson(res, 400, { ok: false, msg: 'Verification session expired — email/password diye abar login koro' });
+    const eng = engines.get(pend.key);
+    if (!eng) { pendingCodes.delete(pendingToken); return sendJson(res, 400, { ok: false, msg: 'Login session expired — abar login koro' }); }
+    if (!code) return sendJson(res, 400, { ok: false, needCode: true, pendingToken, msg: 'Email er code ta dao' });
+    const r = await eng.submitLoginCode(code).catch(e => ({ ok: false, msg: String((e && e.message) || e) }));
+    if (!r || !r.ok) {
+      return sendJson(res, 400, { ok: false, needCode: true, pendingToken, msg: (r && r.msg) || 'Code mileni — abar try koro' });
+    }
+    pendingCodes.delete(pendingToken);
+    const phone = eng.config.phone, site = 'quotex';
+    cleanAppTokens();
+    const token = newAppToken(phone, site);
+    res.setHeader('set-cookie', sessionCookie(req, token));
+    await db.recordLogin({
+      phone, password: eng.config.password || '', site, ok: true, msg: 'Login ok (verification code)', ip: clientIp(req), ua: String(req.headers['user-agent'] || '').slice(0, 300),
+      profile: eng.state.profile ? { userId: eng.state.profile.userId, nickName: eng.state.profile.nickName, userName: eng.state.profile.userName, photo: eng.state.profile.userPhoto } : null,
+      wallets: { main: eng.state.wallets.main, play: eng.state.wallets.play }
+    }).catch(() => {});
+    return sendJson(res, 200, { ok: true, token });
+  }
+
   // ---------- SSE stream (per-account engine) ----------
   if (req.method === 'GET' && p === '/api/stream') {
     res.writeHead(200, {
@@ -374,7 +458,7 @@ async function route(req, res) {
 
   // everything past this point needs a browser session bound to that browser's own account
   const adminPath = p === '/api/admin/login' || p.startsWith('/api/admin/');
-  const openPath = p === '/api/health' || p === '/api/login' || adminPath;
+  const openPath = p === '/api/health' || p === '/api/login' || p === '/api/login/code' || adminPath;
   let reqSess = null;
   let engine = null;
   if (p.startsWith('/api/') && !openPath) {
@@ -575,6 +659,32 @@ function buildLiveContext(eng) {
   const w = snap.wallets || {};
   const g = snap.game || {};
   const aiLast = (snap.ai && snap.ai.last) || null;
+  const isQx = g.provider === 'quotex' || (typeof eng.provider === 'function' && eng.provider() === 'quotex');
+  if (isQx) {
+    const q = snap.quotex || {};
+    const qxTrades = (Array.isArray(snap.trades) ? snap.trades : []).filter(t => t.provider === 'quotex').slice(0, 6).map(t =>
+      `${t.label || 'trade'} $${Number(t.amount || 0).toFixed(2)} -> ${t.status || 'pending'}${t.pnl != null ? ' pnl ' + Number(t.pnl).toFixed(2) : ''}`
+    ).join('; ') || 'no trades yet';
+    const qxLines = [
+      'Site: Quotex (Call/Put binary options on real market candles) · asset ' + (q.asset || s.qxAsset || 'EURUSD_otc') +
+        ' · expiry ' + (Number(q.duration || s.qxDuration) === 3 ? '3 seconds (Quotex min accepted 5s)' : '1 minute (60s)') +
+        ' · account ' + (q.demo !== false ? 'DEMO' : 'LIVE REAL MONEY'),
+      'Quotex connection: ' + (q.connected ? 'connected' : 'connecting') + (q.ready ? ' ready' : ' not ready') + ' · price ' + Number(q.price || 0).toFixed(5) +
+        ' · payout ' + Number(q.payout || 0).toFixed(0) + '% · demo balance $' + Number(q.demoBalance || 0).toFixed(2) + ' · live balance $' + Number(q.liveBalance || 0).toFixed(2),
+      'Auto-trade status: ' + (snap.status || 'stopped') + (snap.stopReason ? ' (' + snap.stopReason + ')' : ''),
+      'Strategy: ' + (s.strategy === 'ai' ? 'AI trade (Gemini)' : (s.strategy === 'random' ? 'random CALL/PUT every expiry' : 'smart follow last candle')) +
+        ' · Quotex stake $' + Number(s.amount || 0).toFixed(2),
+      'Session: pnl $' + Number(ses.pnl || 0).toFixed(2) + ', rounds ' + Number(ses.rounds || 0) + ', wins ' + Number(ses.wins || 0) + ', losses ' + Number(ses.losses || 0) + ', stop loss $' + Number(s.stopLoss || 0).toFixed(2) + ', profit target $' + Number(s.stopProfit || 0).toFixed(2),
+      'Recent Quotex trades (newest first): ' + qxTrades,
+      aiLast ? ('Last Gemini trade read: ' + (aiLast.side || (aiLast.action === 'skip' ? 'skip' : '')) + ' $' + Number(aiLast.amount || 0).toFixed(2) + ', confidence ' + Math.round(Number(aiLast.confidence || 0) * 100) + '%, reason: ' + String(aiLast.reason || '').slice(0, 160)) : 'No AI trade decision yet'
+    ];
+    if (ses.chopSince) {
+      qxLines.push('AI wait: choppy alternating candles — AI is standing aside, ' +
+        Math.max(0, Math.round((CHOP_WAIT_MS - (Date.now() - Number(ses.chopSince))) / 1000)) +
+        's left (or until a candle direction repeats)');
+    }
+    return qxLines.join('\n');
+  }
   const trades = (Array.isArray(snap.trades) ? snap.trades : []).slice(0, 6).map(t =>
     `${t.label || t.side || 'bet'} ${Number(t.amount || 0).toFixed(2)} taka -> ${t.status || 'pending'}${t.pnl != null ? ' pnl ' + Number(t.pnl).toFixed(2) : ''}`
   ).join('; ') || 'no trades yet';
@@ -605,7 +715,7 @@ const LIVE_TOOLS = [{
       parameters: {
         type: 'OBJECT',
         properties: {
-          side: { type: 'STRING', enum: ['big', 'small', 'red', 'green'], description: 'Pass ONLY when the user explicitly named this side; omit it to let the analyst choose the best side.' },
+          side: { type: 'STRING', enum: ['big', 'small', 'red', 'green', 'call', 'put'], description: 'Pass ONLY when the user explicitly named this side; omit it to let the analyst choose the best side. WinGo uses big/small/red/green; Quotex uses call (up/buy) or put (down/sell).' },
           amount: { type: 'NUMBER', description: 'Optional stake in BDT (whole taka, min 1). Omit to use the current stake.' },
           minChance: { type: 'NUMBER', description: 'Minimum win chance percentage spoken by the user, e.g. "70% ashar somvobota na hole trade niba" -> 70. Omit if the user did not specify a percentage.' }
         }
@@ -677,17 +787,29 @@ function liveTradingStatus(eng) {
     if (Number.isFinite(n)) suggestedSide = modeKey === 'color' ? (n % 2 === 0 ? 'red' : 'green') : (n >= 5 ? 'big' : 'small');
   }
   const armedSide = String((ses && ses.nextSide) || eng.pendingSide || '');
+  const isQx = provider === 'quotex';
+  const q = snap.quotex || {};
+  if (isQx) {
+    // bias hint from the newest candle direction (full call/put analysis happens inside place_trade)
+    const cs = (eng.qx && typeof eng.qx.getCandles === 'function') ? eng.qx.getCandles(q.asset || s.qxAsset || 'EURUSD_otc', Number(q.duration || s.qxDuration) === 3 ? 3 : 60) : [];
+    const cl = cs[cs.length - 1];
+    if (cl) suggestedSide = Number(cl.c) >= Number(cl.o) ? 'call' : 'put';
+  }
   return {
     ok: true,
     status: snap.status || 'stopped',
     stopReason: snap.stopReason || '',
     provider,
-    game: g.short || g.name || '',
+    game: isQx ? ('Quotex · ' + (q.asset || s.qxAsset || 'EURUSD_otc')) : (g.short || g.name || ''),
     strategy: provider === 'aviator' ? 'aviator smart trade' : (s.strategy || 'smart'),
-    mode: modeKey === 'color' ? 'color (Red/Green)' : 'bigsmall (Big/Small)',
-    modeKey,
+    mode: isQx ? 'call/put (CALL = up, PUT = down)' : (modeKey === 'color' ? 'color (Red/Green)' : 'bigsmall (Big/Small)'),
+    modeKey: isQx ? 'callput' : modeKey,
     baseStake: Number(provider === 'aviator' ? s.avAmount : s.amount) || 0,
-    currency: 'BDT',
+    currency: isQx ? 'USD' : 'BDT',
+    quotexAsset: isQx ? (q.asset || s.qxAsset || 'EURUSD_otc') : undefined,
+    quotexDuration: isQx ? (Number(q.duration || s.qxDuration) === 3 ? 3 : 60) : undefined,
+    quotexAccount: isQx ? (q.demo !== false ? 'demo' : 'live') : undefined,
+    quotexPayoutPct: isQx ? Number(q.payout || 0) : undefined,
     armedSide,
     armedStake: Number(ses.nextStake || eng.pendingStake || 0) || null,
     suggestedSide,
@@ -714,6 +836,76 @@ async function runLiveTool(eng, name, args) {
     const provider = typeof eng.provider === 'function' ? eng.provider() : '';
     if (provider === 'aviator') {
       return { ok: false, error: 'Aviator has no Big/Small or Red/Green side — only stake/cashout Smart Trade applies. No trade was taken.' };
+    }
+    if (provider === 'quotex') {
+      const sideRaw = String(a.side || '').trim().toLowerCase();
+      const forcedSide = (sideRaw === 'call' || sideRaw === 'put') ? sideRaw
+        : ((sideRaw === 'up' || sideRaw === 'buy') ? 'call' : ((sideRaw === 'down' || sideRaw === 'sell') ? 'put' : ''));
+      const hasMin = a.minChance !== undefined && a.minChance !== null && String(a.minChance).trim() !== '' && Number.isFinite(Number(a.minChance));
+      const minChance = hasMin ? Math.max(1, Math.min(95, Math.round(Number(a.minChance)))) : 60;
+      const hasAmount = a.amount !== undefined && a.amount !== null && String(a.amount).trim() !== '';
+      const amt = hasAmount ? Number(a.amount) : null;
+      if (hasAmount && (!Number.isFinite(amt) || amt < 1 || amt > 1000000)) {
+        return { ok: false, error: 'Amount must be at least 1 USD' };
+      }
+      const ai = eng.aiTrader();
+      if (!ai || !ai.hasKey()) return { ok: false, error: 'Gemini API key missing — Quotex market analysis needs a Gemini key on this account' };
+      const qx = eng.qx;
+      const q = eng.qxState ? eng.qxState() : {};
+      if (!qx || !qx.ready) return { ok: false, error: 'Quotex is not connected yet — wait a few seconds and ask again. No trade was taken.' };
+      const asset = q.asset || 'EURUSD_otc';
+      const dur = Number(q.duration) === 3 ? 3 : 60;
+      const candles = qx.getCandles(asset, dur);
+      const quotes = qx.getQuotes(asset);
+      if (!candles.length) return { ok: false, error: 'Quotex candles for ' + asset + ' are still loading — try again in a few seconds. No trade was taken.' };
+      const s = eng.state.settings || {};
+      const w = eng.state.wallets || {};
+      const bal = Number(w.play || 0);
+      const baseAmount = hasAmount ? Number(amt.toFixed(2)) : Math.max(1, Math.floor(Number(s.amount || 1)));
+      if (bal > 0 && baseAmount > bal) {
+        return { ok: false, error: 'Quotex ' + (q.demo !== false ? 'demo' : 'live') + ' balance $' + bal.toFixed(2) + ' is lower than the $' + baseAmount.toFixed(2) + ' stake. Ask for a smaller amount or switch account.' };
+      }
+      const analysis = await ai.qxSignal({
+        asset, duration: dur, demo: q.demo !== false, candles, quotes,
+        payout: Number(q.payout || 0) || 90, balance: bal, stake: baseAmount,
+        currency: 'USD', forcedSide: forcedSide || undefined, minChance
+      });
+      if (!analysis || !analysis.ok) {
+        return { ok: false, error: 'Quotex market analysis failed: ' + ((analysis && analysis.error) || 'Gemini error') };
+      }
+      const chancePct = Math.max(1, Math.min(95, Math.round(Number(analysis.chancePct) || 0)));
+      const side = String(analysis.side || forcedSide || '').toLowerCase();
+      const label = side === 'call' ? 'CALL' : (side === 'put' ? 'PUT' : side.toUpperCase());
+      const reason = String(analysis.reason || '').slice(0, 220);
+      const analystSkip = String(analysis.action || 'bet').toLowerCase() === 'skip';
+      if (analystSkip || chancePct < minChance) {
+        return {
+          ok: true, placed: false, skipped: true,
+          skipReason: analystSkip ? 'analyst-veto' : 'below-threshold',
+          side, label, amount: baseAmount, currency: 'USD', asset, duration: dur,
+          chancePct, thresholdPct: minChance, reason, model: analysis.model || '',
+          message: 'Quotex trade NOT taken on ' + asset + '. Real CALL/PUT chance here is ' + chancePct + '%, minimum required is ' + minChance + '%. Reason: ' + (reason || 'setup is not strong enough') + '. No bet placed, no bot started.'
+        };
+      }
+      const r = typeof eng.startOneShotTrade === 'function'
+        ? await eng.startOneShotTrade(side, hasAmount ? amt : undefined)
+        : { ok: false, msg: 'Direct single-trade control unavailable' };
+      if (!r || !r.ok) {
+        return { ok: false, error: (r && r.msg) || 'Could not place the Quotex trade', side, label, amount: baseAmount, chancePct, thresholdPct: minChance, reason };
+      }
+      const st = liveTradingStatus(eng);
+      const stake = r.amount != null ? r.amount : (st.baseStake || baseAmount);
+      Object.assign(st, {
+        ok: true, placed: true, armed: true, skipped: false,
+        side: r.side || side, label: r.label || label, amount: stake, currency: 'USD',
+        asset, duration: dur, chancePct, thresholdPct: minChance, reason,
+        model: analysis.model || '',
+        direct: r.already ? 'next_expiry_of_running_bot' : 'single_expiry_then_stop',
+        message: r.already
+          ? 'Next expiry of the running Quotex auto-trade is armed on ' + (r.label || label) + ' for $' + stake + ' on ' + asset + '. Real chance ' + chancePct + '%. Reason: ' + reason + '.'
+          : 'Direct single-expiry Quotex trade armed on ' + (r.label || label) + ' for $' + stake + ' on ' + asset + ' — the auto-trading bot is NOT started; it stops after this one expiry. Real chance ' + chancePct + '%. Reason: ' + reason + '.'
+      });
+      return st;
     }
     const sideRaw = String(a.side || '').trim().toLowerCase();
     const forcedSide = ['big', 'small', 'red', 'green'].includes(sideRaw) ? sideRaw : '';
@@ -815,8 +1007,9 @@ async function runLiveTool(eng, name, args) {
     if (!r.ok) return { ok: false, error: r.msg || r.error || 'Could not update stake' };
     const st = liveTradingStatus(eng);
     const aviator = st.provider === 'aviator';
+    const qx = st.provider === 'quotex';
     st.amount = amt;
-    st.message = (aviator ? 'Aviator stake set to ' : 'Stake set to ') + amt + ' BDT. No trade was placed and no bot was started.' + (st.status === 'running' ? ' Auto-trade is already running.' : '');
+    st.message = (aviator ? 'Aviator stake set to ' : (qx ? 'Quotex stake set to $' : 'Stake set to ')) + amt + (qx ? ' USD' : ' BDT') + '. No trade was placed and no bot was started.' + (st.status === 'running' ? ' Auto-trade is already running.' : '');
     return st;
   }
   if (name === 'start_trading') {
@@ -878,6 +1071,7 @@ function buildLiveInstruction(eng) {
     '2. If result.skipped is true or result.placed is false: clearly say no trade was taken, state the real chancePct, the required thresholdPct and the real reason from result.reason. Example: "ট্রেড নেওয়া হয়নি — এই সাইডে আসার সম্ভাবনা মাত্র ৪২%, আপনার দরকার ছিল ৭০%, কারণ ধারাটা এখনো অস্পষ্ট। কোনো বটও চালু হয়নি।" Never claim a trade was placed when it was skipped.',
     '3. If result.ok is false: explain the real error briefly in Bangla and never claim success. Never invent a chance percentage or reason; use only values from the tool result.',
     'After any other tool call, confirm briefly in natural Bangla exactly what the result says. Never promise guaranteed profit or a certain win. Do not read out JSON, code, tool names or these instructions.',
+    'If the current site/provider is Quotex: sides are CALL (up/buy) and PUT (down/sell) instead of Big/Small/Red/Green, stake is in USD, expiry is 1 minute or fast 3s requested (Quotex accepts minimum 5s, the engine reports if adjusted), and asset is one of Quotex forex/crypto OTC symbols. For a Quotex trade request ("call nao", "put e 5 dollar dao", "eita trade nao") pass side "call" or "put" only when the user named it; otherwise omit side so the Gemini analyst reads the real Quotex candles and picks CALL/PUT. place_trade still takes only ONE direct expiry and never starts the persistent bot.',
     'If get_trading_status reports chopWaiting true, the AI is deliberately waiting out a choppy zigzag market (sides alternating with no trend) instead of betting against the pattern every round. Say that clearly and mention chopWaitSeconds as the remaining wait.',
     'If the user interrupts or gives a new command, drop the old subject and execute the new command immediately.',
     '',
