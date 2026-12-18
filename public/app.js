@@ -650,6 +650,92 @@
   });
 
   // ---------- controls ----------
+  const QX_DUR_PRESETS = [5, 10, 15, 30, 60, 120, 180, 300, 600, 900, 1800, 3600, 14400];
+  function qxDurLabel(sec) {
+    const n = Math.round(Number(sec) || 0);
+    if (!(n > 0)) return '—';
+    if (n === 3) return '3s → 5s min';
+    if (n < 60) return n + 's';
+    const h = Math.floor(n / 3600), m = Math.floor((n % 3600) / 60), s = n % 60;
+    const parts = [];
+    if (h) parts.push(h + 'h');
+    if (m) parts.push(m + 'm');
+    if (s) parts.push(s + 's');
+    return parts.join(' ') || (n + 's');
+  }
+  function qxRiskKey(qs, settings) {
+    const r = (qs && qs.risk) || (settings && settings.qxRisk) || 'normal';
+    return r === 'high' ? 'high' : (r === 'mid' ? 'mid' : 'normal');
+  }
+  function qxRiskLabel(r) { return r === 'high' ? 'HIGH' : (r === 'mid' ? 'MID' : 'NORMAL'); }
+  function qxRiskNote(r) {
+    return r === 'high' ? 'hold kore na · no skip, no chop wait'
+      : (r === 'mid' ? 'ektu risk · chance ≥45%' : 'skip weak setups · chance ≥55%');
+  }
+  function qxExpText(qs, settings) {
+    const st = settings || {};
+    const q = qs || {};
+    const fixed = st.qxTimeMode === 'fixed' || q.timeMode === 'fixed';
+    const ft = (st.qxFixedTime || (q.fixedTime != null ? q.fixedTime : '') || '').trim();
+    if (fixed && ft) return 'fixed ' + ft + ' Dhaka';
+    const d = q.duration != null ? q.duration : st.qxDuration;
+    return qxDurLabel(d);
+  }
+  function qxFixedNextText(hhmm) {
+    const m = /^(\d{1,2}):(\d{2})$/.exec(String(hhmm || '').trim());
+    if (!m) return 'HH:MM dao (24h, Dhaka) ex: 14:30';
+    const hh = Number(m[1]), mm = Number(m[2]);
+    if (hh > 23 || mm > 59) return 'Invalid time — HH:MM (24h Dhaka)';
+    const now = Date.now();
+    const BD = 6 * 3600 * 1000;
+    const bd = new Date(now + BD);
+    let target = Date.UTC(bd.getUTCFullYear(), bd.getUTCMonth(), bd.getUTCDate(), hh, mm, 0) - BD;
+    while (target < now + 65000) target += 86400000;
+    const diff = Math.max(0, Math.round((target - now) / 1000));
+    const h = Math.floor(diff / 3600), mn = Math.floor((diff % 3600) / 60), sc = diff % 60;
+    return 'Next expiry ' + String(hh).padStart(2, '0') + ':' + String(mm).padStart(2, '0') + ' Dhaka · in ' +
+      (h ? h + 'h ' : '') + mn + 'm ' + sc + 's';
+  }
+  function markQxDuration(durRaw, keepCustom) {
+    const inp = $('cfgQxDuration');
+    if (!inp) return;
+    let d = Math.round(Number(durRaw));
+    if (!Number.isFinite(d) || d < 1) d = 60;
+    if (d !== 3) d = Math.max(5, Math.min(14400, d));
+    inp.value = String(d);
+    const isPreset = QX_DUR_PRESETS.includes(d);
+    document.querySelectorAll('#qxDurPresets .qx-chip').forEach(b => {
+      b.classList.toggle('active', Number(b.dataset.qxDur) === d);
+    });
+    const cust = $('cfgQxCustom');
+    if (cust && !keepCustom && document.activeElement !== cust) cust.value = isPreset ? '' : String(d);
+    if ($('qxDurationState')) $('qxDurationState').textContent = (isPreset ? 'preset ' : 'custom ') + qxDurLabel(d);
+  }
+  function markQxTimeMode(mode) {
+    const m = mode === 'fixed' ? 'fixed' : 'timer';
+    if ($('cfgQxTimeMode')) $('cfgQxTimeMode').value = m;
+    document.querySelectorAll('#qxTimeModes .qx-chip').forEach(b => {
+      b.classList.toggle('active', b.dataset.qxTimemode === m);
+    });
+    if ($('qxFixedRow')) $('qxFixedRow').classList.toggle('hidden', m !== 'fixed');
+    if ($('qxTimeModeState')) $('qxTimeModeState').textContent = m === 'fixed'
+      ? 'fixed time · expiry at HH:MM Asia/Dhaka'
+      : 'timer · expiry = entry + duration';
+    refreshFixedNext();
+  }
+  function refreshFixedNext() {
+    if (!$('qxFixedNext')) return;
+    const fixed = $('cfgQxTimeMode') && $('cfgQxTimeMode').value === 'fixed';
+    $('qxFixedNext').textContent = fixed ? qxFixedNextText($('cfgQxFixedTime') ? $('cfgQxFixedTime').value : '') : '';
+  }
+  function markQxRisk(risk) {
+    const r = risk === 'high' ? 'high' : (risk === 'mid' ? 'mid' : 'normal');
+    if ($('cfgQxRisk')) $('cfgQxRisk').value = r;
+    document.querySelectorAll('#qxRiskBtns .qx-risk-btn').forEach(b => {
+      b.classList.toggle('active', b.dataset.qxRisk === r);
+    });
+    if ($('qxRiskState')) $('qxRiskState').textContent = qxRiskLabel(r) + ' · ' + qxRiskNote(r);
+  }
   function readSettings() {
     const s = {
       provider: $('cfgProvider').value,
@@ -661,7 +747,10 @@
       stopLoss: Number($('cfgStopLoss').value),
       stopProfit: Number($('cfgStopProfit').value),
       qxAsset: $('cfgQxAsset').value,
-      qxDuration: Number($('cfgQxDuration').value) === 3 ? 3 : 60,
+      qxDuration: Number($('cfgQxDuration').value) === 3 ? 3 : Math.max(5, Math.min(14400, Math.round(Number($('cfgQxDuration').value) || 60))),
+      qxTimeMode: $('cfgQxTimeMode') ? ($('cfgQxTimeMode').value === 'fixed' ? 'fixed' : 'timer') : 'timer',
+      qxFixedTime: $('cfgQxFixedTime') ? String($('cfgQxFixedTime').value || '').trim() : '',
+      qxRisk: $('cfgQxRisk') ? ($('cfgQxRisk').value || 'normal') : 'normal',
       qxDemo: $('cfgQxDemo').value === '1'
     };
     // write-only: only send a key when the field actually holds one
@@ -678,10 +767,94 @@
       if (r.json && r.json.ok !== false) settingsDirty = false;
     }, 260);
   }
-  ['cfgAmount', 'cfgAvAmount', 'cfgMode', 'cfgStrategy', 'cfgStopLoss', 'cfgStopProfit', 'cfgAiKey', 'cfgQxAsset', 'cfgQxDuration', 'cfgQxDemo'].forEach(id => {
+  if ($('qxDurPresets')) {
+    $('qxDurPresets').addEventListener('click', e => {
+      const btn = e.target.closest ? e.target.closest('.qx-chip[data-qx-dur]') : null;
+      if (!btn) return;
+      const d = Number(btn.dataset.qxDur);
+      if (!Number.isFinite(d) || d < 5) return;
+      if ($('cfgQxCustom')) $('cfgQxCustom').value = '';
+      markQxDuration(d, false);
+      settingsDirty = true;
+      pushSettings();
+    });
+  }
+  if ($('cfgQxCustom')) {
+    const applyCustom = (clampDisplay) => {
+      const raw = Number(String($('cfgQxCustom').value || '').trim());
+      if (!Number.isFinite(raw) || raw <= 0) return;
+      const d = Math.max(5, Math.min(14400, Math.round(raw)));
+      $('cfgQxDuration').value = String(d);
+      document.querySelectorAll('#qxDurPresets .qx-chip').forEach(b => b.classList.toggle('active', Number(b.dataset.qxDur) === d));
+      if ($('qxDurationState')) $('qxDurationState').textContent = 'custom ' + qxDurLabel(d);
+      if (clampDisplay) {
+        markQxDuration(d, false);
+        if ($('cfgQxCustom')) $('cfgQxCustom').value = String(d);
+      }
+      settingsDirty = true;
+      pushSettings();
+    };
+    $('cfgQxCustom').addEventListener('input', () => applyCustom(false));
+    $('cfgQxCustom').addEventListener('change', () => applyCustom(true));
+  }
+  if ($('qxTimeModes')) {
+    $('qxTimeModes').addEventListener('click', e => {
+      const btn = e.target.closest ? e.target.closest('.qx-chip[data-qx-timemode]') : null;
+      if (!btn) return;
+      const mode = btn.dataset.qxTimemode === 'fixed' ? 'fixed' : 'timer';
+      if (mode === 'fixed' && $('cfgQxFixedTime') && !String($('cfgQxFixedTime').value || '').trim()) {
+        const BD = 6 * 3600 * 1000;
+        const step = 5 * 60000;
+        const next = Math.ceil((Date.now() + BD + 90000) / step) * step;
+        const dt = new Date(next);
+        $('cfgQxFixedTime').value = String(dt.getUTCHours()).padStart(2, '0') + ':' + String(dt.getUTCMinutes()).padStart(2, '0');
+      }
+      markQxTimeMode(mode);
+      settingsDirty = true;
+      pushSettings();
+    });
+  }
+  if ($('cfgQxFixedTime')) {
+    $('cfgQxFixedTime').addEventListener('input', refreshFixedNext);
+    $('cfgQxFixedTime').addEventListener('change', () => {
+      const v = String($('cfgQxFixedTime').value || '').trim();
+      const m = /^(\d{1,2}):(\d{2})$/.exec(v);
+      if (m && Number(m[1]) <= 23 && Number(m[2]) <= 59) {
+        $('cfgQxFixedTime').value = String(Number(m[1])).padStart(2, '0') + ':' + m[2];
+      }
+      refreshFixedNext();
+    });
+  }
+  if ($('qxRiskBtns')) {
+    $('qxRiskBtns').addEventListener('click', e => {
+      const btn = e.target.closest ? e.target.closest('.qx-risk-btn[data-qx-risk]') : null;
+      if (!btn) return;
+      markQxRisk(btn.dataset.qxRisk);
+      settingsDirty = true;
+      pushSettings();
+    });
+  }
+  ['cfgAmount', 'cfgAvAmount', 'cfgMode', 'cfgStrategy', 'cfgStopLoss', 'cfgStopProfit', 'cfgAiKey', 'cfgQxAsset', 'cfgQxDuration', 'cfgQxFixedTime', 'cfgQxDemo'].forEach(id => {
+    if (!$(id)) return;
     $(id).addEventListener('input', () => { settingsDirty = true; pushSettings(); });
     $(id).addEventListener('change', () => { settingsDirty = true; pushSettings(); });
   });
+  if ($('qxManualAmount')) {
+    $('qxManualAmount').addEventListener('input', () => { $('qxManualAmount').dataset.touched = '1'; });
+  }
+  async function manualQx(side) {
+    const el = $('qxManualAmount');
+    const amt = Number(el ? el.value : 0);
+    const msg = $('qxManualMsg');
+    if (!Number.isFinite(amt) || amt < 1) { if (msg) msg.textContent = 'Stake min $1'; return; }
+    if (msg) msg.textContent = 'Placing ' + (side === 'call' ? 'CALL' : 'PUT') + ' $' + amt + '…';
+    for (const id of ['qxCallBtn', 'qxPutBtn']) if ($(id)) $(id).disabled = true;
+    const r = await api('/api/bet', { side, amount: amt });
+    if (msg) msg.textContent = (r.json && (r.json.msg || (r.json.ok ? 'Order placed' : 'Rejected'))) || 'Order failed';
+    for (const id of ['qxCallBtn', 'qxPutBtn']) if ($(id)) $(id).disabled = false;
+  }
+  if ($('qxCallBtn')) $('qxCallBtn').addEventListener('click', () => manualQx('call'));
+  if ($('qxPutBtn')) $('qxPutBtn').addEventListener('click', () => manualQx('put'));
   $('liveTalkBtn').addEventListener('click', startLiveTalk);
   $('liveTalkSend').addEventListener('click', sendLiveText);
   $('liveTalkText').addEventListener('keydown', e => {
@@ -727,7 +900,7 @@
       settingsDirty = false;
       if ($('cfgAiKey').value) $('cfgAiKey').value = '';
       const st = (r.json.settings && r.json.settings.strategy) || body.strategy;
-      const label = st === 'ai' ? 'AI trade' : (st === 'random' ? 'Random side' : 'Smart follow');
+      const label = st === 'autopilot' ? 'AI Autopilot' : (st === 'ai' ? 'AI trade' : (st === 'random' ? 'Random side' : 'Smart follow'));
       btn.textContent = 'Saved ✓';
       hint($('transferHint'), 'Saved · ' + label + ' · ' + body.amount + ' taka/round · SL ' + body.stopLoss + ' · TP ' + body.stopProfit, 'good');
       setTimeout(() => { btn.textContent = 'Save'; }, 1800);
@@ -852,17 +1025,28 @@
       const qxAssetEl = $('cfgQxAsset');
       const wantAsset = s.settings.qxAsset || qs.asset || 'EURUSD_otc';
       if (qxAssetEl) qxAssetEl.value = wantAsset;
-      if ($('cfgQxDuration')) $('cfgQxDuration').value = Number(s.settings.qxDuration) === 3 ? '3' : '60';
+      if ($('cfgQxFixedTime') && document.activeElement !== $('cfgQxFixedTime')) {
+        $('cfgQxFixedTime').value = s.settings.qxFixedTime || '';
+      }
+      if ($('cfgQxDuration')) markQxDuration(s.settings.qxDuration != null ? s.settings.qxDuration : 60);
+      if ($('cfgQxTimeMode')) markQxTimeMode(s.settings.qxTimeMode === 'fixed' ? 'fixed' : 'timer');
+      if ($('cfgQxRisk')) markQxRisk(qxRiskKey(qs, s.settings));
       if ($('cfgQxDemo')) $('cfgQxDemo').value = s.settings.qxDemo === false ? '0' : '1';
+      if ($('qxManualAmount') && !$('qxManualAmount').dataset.touched && document.activeElement !== $('qxManualAmount')) {
+        $('qxManualAmount').value = Number(s.settings.amount) || 10;
+      }
     }
     const ai = s.ai || {};
     $('aiKeyState').textContent = ai.hasKey ? ('saved · ' + (ai.model || 'gemini')) : 'not saved';
     const famTxt = s.settings.mode === 'color' ? 'RED / GREEN' : 'BIG / SMALL';
     const stratRaw = s.settings.strategy || 'smart';
-    const stratTxt = stratRaw === 'ai' ? 'AI · GEMINI' : (stratRaw === 'smart' ? 'SMART FOLLOW' : 'RANDOM SIDE');
+    const stratTxt = stratRaw === 'autopilot' ? 'AI AUTOPILOT'
+      : (stratRaw === 'ai' ? 'AI · GEMINI' : (stratRaw === 'smart' ? 'SMART FOLLOW' : 'RANDOM SIDE'));
     const avSettingsRisk = AV_RISK[s.settings.avRisk] ? s.settings.avRisk : 'mid';
+    const qxRiskNow = qxRiskKey(qs, s.settings);
+    const qxExpNow = qxExpText(qs, s.settings);
     $('modePill').textContent = isQx
-      ? ('QUOTEX · ' + qs.asset + ' · ' + (Number(qs.duration) === 3 ? '3s (min 5s)' : '1m') + ' · ' + (qs.demo !== false ? 'DEMO' : 'LIVE') + ' · ' + stratTxt)
+      ? ('QUOTEX · ' + qs.asset + ' · ' + (stratRaw === 'autopilot' ? 'AI AUTO' : qxExpNow) + ' · ' + (qs.demo !== false ? 'DEMO' : 'LIVE') + ' · ' + stratTxt)
       : (isAv
         ? ('AVIATOR · SMART ' + AV_RISK[avSettingsRisk].label + ' (≤' + AV_RISK[avSettingsRisk].cap.toFixed(2) + 'x) · ৳' + Number(s.settings.avAmount || 10))
         : (stratTxt + ' · ' + famTxt));
@@ -871,7 +1055,7 @@
     const g = s.game || {};
     const gameShort = g.short || 'WinGo';
     $('gameSub').textContent = isQx
-      ? ('Quotex · ' + (qs.asset || 'EURUSD_otc') + ' · ' + (Number(qs.duration) === 3 ? 'fast 3s requested (min 5s)' : '1 minute') + ' · ' + (qs.demo !== false ? 'DEMO' : 'LIVE'))
+      ? ('Quotex · ' + (qs.asset || 'EURUSD_otc') + ' · ' + (stratRaw === 'autopilot' ? 'AI Autopilot (market + expiry auto)' : qxExpNow) + ' · ' + (qs.demo !== false ? 'DEMO' : 'LIVE'))
       : (isAv ? ('Aviator · ' + siteLabel(g.site) + ' · Spribe')
         : (gameShort + (g.provider === 'tb902' ? ' · Original' : (g.provider === 'dkwin' ? ' · DK Win' : ' · BDT Game'))));
     $('walletSiteTag').textContent = isQx ? 'QUOTEX' : (g.site === 'bgd88' ? 'BGD88' : ((g.site === 'dkwin' || g.provider === 'dkwin') ? 'DK WIN' : 'HGNICE'));
@@ -891,8 +1075,8 @@
       insufficient_balance: 'insufficient game wallet balance', login_failed: 'login failed',
       session_expired: 'site session expired — website e abar login koro'
     }[s.stopReason] || s.stopReason) : (running ? (isQx
-      ? 'Quotex ' + (qs.asset || 'EURUSD_otc') + ' · ' + (Number(qs.duration) === 3 ? '3s requested (min 5s)' : '1 minute') + ' · ' + (qs.demo !== false ? 'DEMO' : 'LIVE') +
-        ' · ' + (stratRaw === 'ai' ? 'AI trade reads real candles, skips weak setups' : (stratRaw === 'random' ? 'random CALL/PUT every expiry' : 'smart follow last candle direction')) + ' · SL $' + Number(s.settings.stopLoss || 0).toFixed(2) + ' · TP $' + Number(s.settings.stopProfit || 0).toFixed(2)
+      ? 'Quotex ' + (qs.asset || 'EURUSD_otc') + ' · ' + (stratRaw === 'autopilot' ? 'AI Autopilot (market/expiry/side/stake auto)' : qxExpNow) + ' · ' + (qs.demo !== false ? 'DEMO' : 'LIVE') +
+        ' · ' + (stratRaw === 'autopilot' ? 'AI ' + qxRiskLabel(qxRiskNow) + ' risk (' + qxRiskNote(qxRiskNow) + ')' : (stratRaw === 'ai' ? 'AI trade · ' + qxRiskLabel(qxRiskNow) + ' risk (' + qxRiskNote(qxRiskNow) + ')' : (stratRaw === 'random' ? 'random CALL/PUT every expiry' : 'smart follow last candle direction'))) + ' · SL $' + Number(s.settings.stopLoss || 0).toFixed(2) + ' · TP $' + Number(s.settings.stopProfit || 0).toFixed(2)
       : (isAv
         ? 'Aviator Smart Trade · ' + AV_RISK[avSettingsRisk].label + ' risk (dynamic cashout under ' + AV_RISK[avSettingsRisk].cap.toFixed(2) + 'x) · ৳' + Number(s.settings.avAmount || 10) + ' every round · engine enforces SL/TP'
         : (stratRaw === 'ai'
@@ -919,20 +1103,21 @@
       stripEl.innerHTML = '<span class="tag">SMART TRADE · ' + rp.label + '</span><span>' +
         'Stake <b>৳' + Number(s.settings.avAmount || 10) + '</b> · cap <b>≤' + rp.cap.toFixed(2) + 'x</b> · this round plan ' + planTxt + ' · ' + stateTxt +
         ' · balance ' + fmt(av.balance != null ? av.balance : s.wallets.play) + '</span>';
-    } else if (isQx && stratRaw !== 'ai') {
+    } else if (isQx && stratRaw !== 'ai' && stratRaw !== 'autopilot') {
       stripEl.className = 'smart-strip follow';
       stripEl.innerHTML = '<span class="tag">QUOTEX</span><span>' +
-        '<b>' + esc(qs.asset || s.settings.qxAsset || 'EURUSD_otc') + '</b> · ' + (Number(qs.duration) === 3 ? '3s requested (min 5s)' : '1 minute') +
+        '<b>' + esc(qs.asset || s.settings.qxAsset || 'EURUSD_otc') + '</b> · ' + qxExpNow +
         ' · ' + (qs.demo !== false ? 'DEMO' : 'LIVE') + ' · price <b>' + Number(qs.price || 0).toFixed(5) + '</b> · payout ' + Math.round(Number(qs.payout || 0)) + '%' +
-        ' · ' + (stratRaw === 'random' ? 'random CALL/PUT each expiry' : 'smart follow last candle direction') +
+        ' · ' + (stratRaw === 'random' ? 'random CALL/PUT each expiry' : (stratRaw === 'smart' ? 'smart follow last candle · loss double ladder 1x→2x→4x→8x' : 'smart follow last candle direction')) +
         (qs.lastError ? ' · last error: ' + esc(qs.lastError) : '') + '</span>';
-    } else if (stratRaw === 'ai') {
+    } else if (stratRaw === 'ai' || stratRaw === 'autopilot') {
+      const isAuto = stratRaw === 'autopilot';
       const errTxt = ai.lastError ? ' · last error: ' + esc(ai.lastError) : '';
       const lossTxt = sm.lossStreak > 0 ? ' · ' + sm.lossStreak + ' loss' + (sm.lossStreak > 1 ? 'es' : '') + ' in a row' : '';
-      const chopSince = Number((s.session && s.session.chopSince) || 0);
+      const chopSince = isAuto ? 0 : Number((s.session && s.session.chopSince) || 0);
       const chopSecs = chopSince ? Math.max(0, Math.round((90000 - (Date.now() - chopSince)) / 1000)) : 0;
       let body;
-      if (chopSince) {
+      if (!isAuto && chopSince) {
         stripEl.className = 'smart-strip analyze';
         body = '<b>Standing aside — choppy market</b> · ' + (isQx ? 'candles alternating with no trend' : 'sides alternating with no trend') + ', so no bet against the pattern. ' +
           'Resumes when a direction repeats twice or in <b>' + chopSecs + 's</b>' + lossTxt;
@@ -950,7 +1135,10 @@
         stripEl.className = 'smart-strip analyze';
         body = 'Gemini armed · waiting for the first decision · calls ' + Number(ai.calls || 0) + errTxt + lossTxt;
       }
-      stripEl.innerHTML = '<span class="tag">' + (chopSince ? 'AI WAIT' : 'GEMINI AI') + '</span><span>' + body + '</span>';
+      const autoTxt = isAuto && qs.auto && qs.auto.last
+        ? ('AI Autopilot · market ' + esc(qs.auto.last.asset || '') + ' · ' + qxDurLabel(qs.auto.last.duration || 0) + ' · $' + Number(qs.auto.last.amount || 0).toFixed(2) + ' · ')
+        : '';
+      stripEl.innerHTML = '<span class="tag">' + (chopSince ? 'AI WAIT' : (isAuto ? 'AI AUTOPILOT' : 'GEMINI AI')) + '</span><span>' + autoTxt + body + '</span>';
     } else if (sm.phase === 'ANALYZING') {
       const famTxt = s.settings.mode === 'color' ? 'GREEN GREEN or RED RED' : 'BIG BIG or SMALL SMALL';
       stripEl.className = 'smart-strip analyze';
@@ -961,7 +1149,10 @@
       stripEl.className = 'smart-strip follow';
       const mul = Number(sm.nextMultiplier || 1);
       const mulCls = mul >= 8 ? 'x4' : (mul === 4 ? 'x3' : (mul === 2 ? 'x2' : ''));
-      const phaseTxt = (s.settings.strategy || 'smart') === 'smart' ? 'follow last result' : 'fully random every round · no guard';
+      const ladQx = Array.isArray(sm.ladder) ? sm.ladder.join(' → ') : '1x → 2x → 4x → 8x → 16x → 32x → 64x';
+      const phaseTxt = (s.settings.strategy || 'smart') === 'smart'
+        ? (isQx ? 'follow last candle · loss double ladder ' + ladQx : 'follow last result')
+        : 'fully random every round · no guard';
       const lad = Array.isArray(sm.ladder) ? sm.ladder.join(' → ') : '1x → 2x → 4x → 8x → 16x → 32x → 64x';
       stripEl.innerHTML = '<span class="tag">' + (running ? 'FOLLOWING' : 'READY') + '</span><span>Next bet: <b class="' + mulCls + '">' + mul + 'x · ' + fmt(sm.nextAmount != null ? sm.nextAmount : s.settings.amount) + '</b> (' + phaseTxt + ')' +
         (sm.lossStreak > 0 ? ' · consecutive losses: ' + sm.lossStreak + ' · ladder ' + lad : '') + '</span>';
@@ -1177,11 +1368,14 @@
     { symbol: 'BTCUSD_otc', name: 'BTC/USD (OTC)', category: 'cryptocurrency', payout: 0, otc: true }
   ];
   let qxSearch = '';
+  let qxFilter = 'all';
   let qxMktSig = '';
   function qxMktList(s) {
     const ins = (s.quotex && Array.isArray(s.quotex.instruments) && s.quotex.instruments.length)
       ? s.quotex.instruments : QX_FALLBACK_UI;
     return ins.slice().sort((a, b) => {
+      // open markets first so closed rows never hide the tradable ones
+      if ((a.active === false) !== (b.active === false)) return a.active === false ? 1 : -1;
       if (!!b.otc !== !!a.otc) return b.otc ? 1 : -1;
       if ((b.payout || 0) !== (a.payout || 0)) return (b.payout || 0) - (a.payout || 0);
       return String(a.name || a.symbol).localeCompare(String(b.name || b.symbol));
@@ -1211,7 +1405,7 @@
     renderQxMarkets(cur);
     if (typeof renderState === 'function') {
       // update the live desk header right away while the server confirms
-      if ($('qxAssetLine')) $('qxAssetLine').textContent = sym + ' · ' + (Number(cur.settings.qxDuration) === 3 ? 'fast' : '1 minute');
+      if ($('qxAssetLine')) $('qxAssetLine').textContent = sym + ' · ' + qxExpText(cur.quotex, cur.settings);
     }
   }
   function renderQxMarkets(s) {
@@ -1219,11 +1413,25 @@
     if (!listEl) return;
     const { sym, list } = syncQxAssetLabels(s);
     const q = qxSearch;
-    const shown = q ? list.filter(x => (String(x.symbol) + ' ' + String(x.name) + ' ' + String(x.category || '')).toLowerCase().includes(q)) : list;
-    const sig = sym + '|' + q + '|' + list.length + '|' + shown.length + '|' + list.map(x => x.symbol + ':' + (x.payout || 0) + ':' + (x.active === false ? '0' : '1')).join(',');
+    let pool = list;
+    if (qxFilter === 'open') pool = pool.filter(x => x.active !== false);
+    else if (qxFilter === 'otc') pool = pool.filter(x => !!x.otc);
+    else if (qxFilter === 'live') pool = pool.filter(x => !x.otc);
+    const shown = q ? pool.filter(x => (String(x.symbol) + ' ' + String(x.name) + ' ' + String(x.category || '')).toLowerCase().includes(q)) : pool;
+    const sig = sym + '|' + q + '|' + qxFilter + '|' + list.length + '|' + shown.length + '|' + list.map(x => x.symbol + ':' + (x.payout || 0) + ':' + (x.active === false ? '0' : '1')).join(',');
     if (sig === qxMktSig) return;
     qxMktSig = sig;
-    if ($('qxMarketCount')) $('qxMarketCount').textContent = shown.length + (shown.length === list.length ? ' markets' : ' / ' + list.length);
+    if ($('qxMarketCount')) $('qxMarketCount').textContent = shown.length + ' / ' + list.length;
+    const openCount = list.filter(x => x.active !== false).length;
+    const filters = $('qxMarketFilters');
+    if (filters) {
+      const counts = { all: list.length, open: openCount, otc: list.filter(x => !!x.otc).length, live: list.filter(x => !x.otc).length };
+      filters.querySelectorAll('.qx-filter').forEach(btn => {
+        const key = btn.getAttribute('data-qx-filter') || 'all';
+        btn.classList.toggle('active', key === qxFilter);
+        btn.textContent = ({ all: 'All', open: 'Open', otc: 'OTC', live: 'Live' })[key] + ' ' + (counts[key] || 0);
+      });
+    }
     const scroll = listEl.scrollTop;
     if (!shown.length) {
       listEl.innerHTML = '<div class="qx-mkt-empty">Kono market match koreni — onno naam ba symbol search koro.</div>';
@@ -1248,6 +1456,14 @@
       setQxAsset(btn.getAttribute('data-symbol') || '');
     });
   }
+  if ($('qxMarketFilters')) {
+    $('qxMarketFilters').addEventListener('click', e => {
+      const btn = e.target.closest ? e.target.closest('.qx-filter') : null;
+      if (!btn) return;
+      qxFilter = btn.getAttribute('data-qx-filter') || 'all';
+      if (state) renderQxMarkets(state);
+    });
+  }
   if ($('qxMarketSearch')) {
     $('qxMarketSearch').addEventListener('input', () => {
       qxSearch = String($('qxMarketSearch').value || '').trim().toLowerCase();
@@ -1256,15 +1472,59 @@
   }
 
   // ---------- Quotex live desk ----------
+  function renderQxChart(q) {
+    const line = $('qxChartLine');
+    const area = $('qxChartArea');
+    if (!line || !area) return;
+    const series = (Array.isArray(q.series) ? q.series : []).filter(p => Number.isFinite(Number(p && p.p)));
+    if (series.length < 2) {
+      line.setAttribute('d', '');
+      area.setAttribute('d', '');
+      if ($('qxChartEmpty')) $('qxChartEmpty').classList.remove('hidden');
+      if ($('qxChartLabel')) $('qxChartLabel').textContent = (q.asset || 'Market') + ' · live quotes';
+      if ($('qxChartRange')) $('qxChartRange').textContent = '—';
+      return;
+    }
+    if ($('qxChartEmpty')) $('qxChartEmpty').classList.add('hidden');
+    const vals = series.map(p => Number(p.p));
+    const min = Math.min.apply(null, vals);
+    const max = Math.max.apply(null, vals);
+    const span = (max - min) || Math.max(0.00001, Math.abs(max) * 0.0001);
+    const H = 160;
+    const pad = 8;
+    const x = i => (i / (vals.length - 1)) * 600;
+    const y = v => H - pad - ((v - min) / span) * (H - pad * 2);
+    let d = 'M' + x(0).toFixed(2) + ' ' + y(vals[0]).toFixed(2);
+    for (let i = 1; i < vals.length; i++) d += ' L' + x(i).toFixed(2) + ' ' + y(vals[i]).toFixed(2);
+    line.setAttribute('d', d);
+    area.setAttribute('d', d + ' L600 ' + H + ' L0 ' + H + ' Z');
+    const up = vals[vals.length - 1] >= vals[0];
+    line.setAttribute('stroke', up ? '#34d399' : '#fb7185');
+    area.setAttribute('fill', up ? 'rgba(52,211,153,0.16)' : 'rgba(251,113,133,0.14)');
+    if ($('qxChartLabel')) $('qxChartLabel').textContent = (q.asset || 'Market') + ' · ' + series.length + ' ticks';
+    if ($('qxChartRange')) $('qxChartRange').textContent = min.toFixed(5) + ' – ' + max.toFixed(5);
+  }
+
   function renderQxPanel(s) {
     const q = s.quotex || {};
+    const qsSet = s.settings || {};
     const running = s.status === 'running';
-    const dur = Number(q.duration) === 3 ? 3 : 60;
-    if ($('qxSub')) $('qxSub').textContent = 'Call/Put · real candles · ' + (q.asset || 'EURUSD_otc') + ' · ' + (dur === 3 ? 'fast 3s requested (min 5s)' : '1 minute');
-    if ($('qxAssetLine')) $('qxAssetLine').textContent = (q.asset || 'EURUSD_otc') + ' · ' + (dur === 3 ? 'fast' : '1 minute');
+    const isAuto = String(qsSet.strategy || '') === 'autopilot';
+    const auto = q.auto || {};
+    const autoDur = Number(auto.last && auto.last.duration) || Number(auto.duration) || 0;
+    const durTxt = isAuto
+      ? ('AI Autopilot · expiry auto' + (autoDur ? (' · last ' + qxDurLabel(autoDur)) : ''))
+      : qxExpText(q, qsSet);
+    const riskNow = qxRiskKey(q, qsSet);
+    const ins = Array.isArray(q.instruments) ? q.instruments : [];
+    const item = ins.find(x => x && x.symbol === (q.asset || ''));
+    const closed = item && item.active === false;
+    if ($('qxClosedPill')) $('qxClosedPill').classList.toggle('hidden', !closed);
+    if ($('qxSub')) $('qxSub').textContent = 'Call/Put · real candles · ' + (q.asset || 'EURUSD_otc') + ' · ' + durTxt + ' · ' + qxRiskLabel(riskNow) + ' risk';
+    if ($('qxAssetLine')) $('qxAssetLine').textContent = (q.asset || 'EURUSD_otc') + ' · ' + durTxt;
     if ($('qxPrice')) $('qxPrice').textContent = q.price ? Number(q.price).toFixed(5) : '—';
     if ($('qxPayout')) $('qxPayout').textContent = q.payout ? Math.round(Number(q.payout)) + '%' : '—';
-    if ($('qxExpiry')) $('qxExpiry').textContent = dur === 3 ? '3s → 5s min' : '60s';
+    if ($('qxExpiry')) $('qxExpiry').textContent = durTxt;
     const cur = s.current || {};
     const rem = cur.endTime ? Math.max(0, Math.ceil((cur.endTime - Date.now()) / 1000)) : 0;
     if ($('qxTimer')) $('qxTimer').textContent = rem ? rem + 's left' : 'waiting';
@@ -1279,13 +1539,31 @@
       $('qxAccount').className = 'pill ' + (q.demo !== false ? 'warn' : 'live');
     }
     if ($('qxState')) {
-      const qs = s.settings || {};
-      $('qxState').textContent = q.ready
-        ? (running ? ('Auto-trade running · ' + String(qs.strategy || 'smart') + ' · stake $' + Number(qs.amount || 1).toFixed(2)) : 'Quotex ready · bot stopped')
-        : (q.lastError ? ('Quotex: ' + q.lastError) : 'Connecting to Quotex…');
+      if (closed) $('qxState').textContent = 'Market closed · pick an active market';
+      else if (!q.ready) $('qxState').textContent = q.lastError ? ('Quotex: ' + q.lastError) : 'Connecting to Quotex…';
+      else if (isAuto) $('qxState').textContent = running ? 'AI Autopilot running · ' + qxRiskLabel(riskNow) + ' risk' : 'Quotex ready · AI Autopilot armed';
+      else $('qxState').textContent = running
+        ? ('Auto-trade running · ' + String(qsSet.strategy || 'smart') + ' · stake $' + Number(qsSet.amount || 1).toFixed(2))
+        : 'Quotex ready · bot stopped';
     }
-    if ($('qxDetail')) $('qxDetail').textContent = q.demo !== false ? 'DEMO account — practice balance, no real money at risk.' : 'LIVE account — real money USD balance.';
+    if ($('qxDetail')) {
+      let detail;
+      if (closed) detail = 'This market is not active right now — choose an open market from the side list before trading.';
+      else if (isAuto) detail = 'AI Autopilot scans active markets by payout, checks balance $' + Number(q.demo !== false ? q.demoBalance : q.liveBalance).toFixed(2) +
+        ' + target profit $' + Number(qsSet.stopProfit || 0).toFixed(2) + ' / stop loss $' + Number(qsSet.stopLoss || 0).toFixed(2) +
+        ' and picks market, expiry, CALL/PUT and stake itself (' + qxRiskLabel(riskNow) + ' risk · ' + qxRiskNote(riskNow) + ').';
+      else detail = q.demo !== false ? 'DEMO account — practice balance, no real money at risk.' : 'LIVE account — real money USD balance.';
+      $('qxDetail').textContent = detail;
+    }
     if ($('qxBalances')) $('qxBalances').textContent = 'Demo $' + Number(q.demoBalance || 0).toFixed(2) + ' · Live $' + Number(q.liveBalance || 0).toFixed(2);
+    const canManual = !!(q.ready && !closed);
+    for (const id of ['qxCallBtn', 'qxPutBtn']) {
+      if ($(id)) {
+        $(id).disabled = !canManual;
+        $(id).title = closed ? 'Market closed — pick an active market' : (!q.ready ? 'Quotex not connected yet' : 'Manual Call/Put on current expiry settings');
+      }
+    }
+    renderQxChart(q);
   }
 
   // ---------- Aviator live desk ----------

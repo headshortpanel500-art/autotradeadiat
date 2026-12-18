@@ -334,6 +334,7 @@
         <span class="panel-sub" id="qxSub">Call/Put · real candles</span>
       </div>
       <div class="panel-pills">
+        <span class="pill warn hidden" id="qxClosedPill">MARKET CLOSED</span>
         <span class="pill" id="qxConn">OFFLINE</span>
         <span class="pill" id="qxAccount">DEMO</span>
       </div>
@@ -350,6 +351,34 @@
         <div class="av-last" id="qxBalances">Demo — · Live —</div>
       </div>
     </div>
+    <div class="qx-trade-row">
+      <label class="qx-trade-stake">
+        <span>Manual stake $</span>
+        <input id="qxManualAmount" type="number" min="1" step="1" inputmode="decimal" value="10" autocomplete="off">
+      </label>
+      <button type="button" id="qxCallBtn" class="qx-trade-btn call"><b>CALL</b><small>up / buy</small></button>
+      <button type="button" id="qxPutBtn" class="qx-trade-btn put"><b>PUT</b><small>down / sell</small></button>
+      <span class="qx-trade-msg" id="qxManualMsg">Manual Call/Put · current expiry option</span>
+    </div>
+    <div class="qx-chart-wrap">
+      <div class="qx-chart-head">
+        <span id="qxChartLabel">Live quotes</span>
+        <span id="qxChartRange">—</span>
+      </div>
+      <div class="qx-chart" id="qxChart">
+        <svg viewBox="0 0 600 160" preserveAspectRatio="none" aria-hidden="true">
+          <defs>
+            <linearGradient id="qxFill" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="rgba(34,211,238,0.30)"></stop>
+              <stop offset="100%" stop-color="rgba(34,211,238,0)"></stop>
+            </linearGradient>
+          </defs>
+          <path id="qxChartArea" fill="url(#qxFill)" d=""></path>
+          <path id="qxChartLine" fill="none" stroke="#22d3ee" stroke-width="2" vector-effect="non-scaling-stroke" d=""></path>
+        </svg>
+        <div class="qx-chart-empty" id="qxChartEmpty">Waiting for live quotes…</div>
+      </div>
+    </div>
   </section>
   <aside id="qxMarkets" class="panel glass-panel qx-markets">
     <div class="panel-head">
@@ -361,6 +390,12 @@
     </div>
     <div class="qx-market-search">
       <input id="qxMarketSearch" type="search" placeholder="Search market… (EUR, OTC, BTC)" autocomplete="off" spellcheck="false">
+    </div>
+    <div class="qx-market-filters" id="qxMarketFilters">
+      <button type="button" class="qx-filter active" data-qx-filter="all">All</button>
+      <button type="button" class="qx-filter" data-qx-filter="open">Open</button>
+      <button type="button" class="qx-filter" data-qx-filter="otc">OTC</button>
+      <button type="button" class="qx-filter" data-qx-filter="live">Live</button>
     </div>
     <div class="qx-market-list" id="qxMarketList"></div>
   </aside>
@@ -391,9 +426,10 @@
           <label class="field span2">
             <span class="field-label">Algorithmic Strategy</span>
             <select id="cfgStrategy">
-              <option value="smart">Smart follow · 1× → 2× → 4× → 8× → 16× → guard (trend or 5 min) → 32× → 64×</option>
+              <option value="smart">Smart follow · follow last direction · loss hole next stake double: 1× → 2× → 4× → 8× … (win resets to 1×) · WinGo zigzag guard after 5 losses</option>
               <option value="random">Random side · fully random each round (no zigzag guard) · 1× → 2× → 4× → 8× → 16× → 32× → 64×</option>
               <option value="ai">AI trade · Gemini reads market + balance, bets only on strong chance</option>
+              <option value="autopilot">AI Autopilot (Quotex) · AI scans markets, changes market, picks expiry + CALL/PUT + stake from balance &amp; target profit</option>
             </select>
           </label>
           <label class="field span2 ai-key-field" id="aiKeyWrap">
@@ -438,13 +474,49 @@
             <span class="field-label">Quotex Market <span class="field-hint">side list theke select koro</span></span>
             <div class="qx-selected-box"><b id="cfgQxAssetLabel">EUR/USD (OTC)</b><code id="cfgQxAssetCode">EURUSD_otc</code></div>
           </div>
-          <label class="field qx-field hidden">
-            <span class="field-label">Quotex Expiry</span>
-            <select id="cfgQxDuration">
-              <option value="60">1 minute (60 seconds)</option>
-              <option value="3">Fast (3s requested · Quotex min accepted 5s)</option>
-            </select>
-          </label>
+          <div class="field span2 qx-field hidden">
+            <span class="field-label">Quotex Expiry <span class="field-hint" id="qxDurationState">preset ba custom seconds (5–14400s)</span></span>
+            <input id="cfgQxDuration" type="hidden" value="60">
+            <div class="qx-chips" id="qxDurPresets">
+              <button type="button" class="qx-chip" data-qx-dur="5">5s</button>
+              <button type="button" class="qx-chip" data-qx-dur="10">10s</button>
+              <button type="button" class="qx-chip" data-qx-dur="15">15s</button>
+              <button type="button" class="qx-chip" data-qx-dur="30">30s</button>
+              <button type="button" class="qx-chip" data-qx-dur="60">1m</button>
+              <button type="button" class="qx-chip" data-qx-dur="120">2m</button>
+              <button type="button" class="qx-chip" data-qx-dur="180">3m</button>
+              <button type="button" class="qx-chip" data-qx-dur="300">5m</button>
+              <button type="button" class="qx-chip" data-qx-dur="600">10m</button>
+              <button type="button" class="qx-chip" data-qx-dur="900">15m</button>
+              <button type="button" class="qx-chip" data-qx-dur="1800">30m</button>
+              <button type="button" class="qx-chip" data-qx-dur="3600">1h</button>
+              <button type="button" class="qx-chip" data-qx-dur="14400">4h</button>
+              <span class="qx-custom-dur">
+                <input id="cfgQxCustom" type="number" min="5" max="14400" step="1" inputmode="numeric" placeholder="custom sec" autocomplete="off">
+              </span>
+            </div>
+          </div>
+          <div class="field span2 qx-field hidden">
+            <span class="field-label">Quotex Time Mode <span class="field-hint" id="qxTimeModeState">timer = entry theke duration · fixed = nirdisto ghori somoy e expiry (Dhaka)</span></span>
+            <input id="cfgQxTimeMode" type="hidden" value="timer">
+            <div class="qx-chips" id="qxTimeModes">
+              <button type="button" class="qx-chip" data-qx-timemode="timer">Timer (duration)</button>
+              <button type="button" class="qx-chip" data-qx-timemode="fixed">Fixed time (HH:MM Dhaka)</button>
+            </div>
+            <div class="qx-fixed-row hidden" id="qxFixedRow">
+              <input id="cfgQxFixedTime" type="text" inputmode="numeric" maxlength="5" placeholder="HH:MM (24h Dhaka) ex: 14:30" autocomplete="off" spellcheck="false">
+              <span class="field-hint" id="qxFixedNext">—</span>
+            </div>
+          </div>
+          <div class="field span2 qx-field hidden">
+            <span class="field-label">Quotex Risk <span class="field-hint" id="qxRiskState">—</span></span>
+            <input id="cfgQxRisk" type="hidden" value="normal">
+            <div class="qx-risk" id="qxRiskBtns">
+              <button type="button" class="qx-risk-btn" data-qx-risk="normal"><b>NORMAL</b><small>skip weak setups · chance ≥55%</small></button>
+              <button type="button" class="qx-risk-btn" data-qx-risk="mid"><b>MID</b><small>ektu risk · chance ≥45%</small></button>
+              <button type="button" class="qx-risk-btn" data-qx-risk="high"><b>HIGH</b><small>hold kore na · no skip · no chop wait</small></button>
+            </div>
+          </div>
           <label class="field qx-field hidden">
             <span class="field-label">Quotex Account</span>
             <select id="cfgQxDemo">
@@ -453,7 +525,7 @@
             </select>
           </label>
           <div class="av-presets qx-field hidden span2" id="qxInfo">
-            <span class="field-hint"><b>Quotex:</b> real candles &amp; live quotes se Call/Put options — expiry 1 minute or fast (min 5s). AI trade reads the real candles and skips weak setups.</span>
+            <span class="field-hint"><b>Quotex:</b> real candles &amp; live quotes se Call/Put options — expiry preset ba custom seconds (5s–4h), ba fixed time (HH:MM Dhaka). Risk: <b>Normal</b> = weak setup skip kore aakhon jemon, <b>Mid</b> = ektu risk niye beshi trade, <b>High</b> = kichu hold kore na (skip/chop wait nei, active market e protiti expiry te trade).</span>
           </div>
           <div class="av-presets av-field hidden span2" id="avPresets">
             <span class="field-hint"><b>Smart Trade:</b> protita round e market history dekhe cap er vitore ekta cashout target bache (exact fixed number na) — round ses hole waiting, notun round shuru hole plan target show korbe, crash hole red.</span>

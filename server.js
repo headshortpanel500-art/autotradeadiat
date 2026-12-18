@@ -5,7 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { WebSocketServer, WebSocket } = require('ws');
-const { Engine, CHOP_WAIT_MS } = require('./lib/engine');
+const { Engine, CHOP_WAIT_MS, QX_RISK, normalizeQxDuration, normalizeQxRisk, qxExpiryLabel } = require('./lib/engine');
 const { siteClient } = require('./lib/hgnice');
 const { QuotexClient } = require('./lib/quotex');
 const { proxyActive } = require('./lib/net');
@@ -725,14 +725,17 @@ function buildLiveContext(eng) {
     const qxTrades = (Array.isArray(snap.trades) ? snap.trades : []).filter(t => t.provider === 'quotex').slice(0, 6).map(t =>
       `${t.label || 'trade'} $${Number(t.amount || 0).toFixed(2)} -> ${t.status || 'pending'}${t.pnl != null ? ' pnl ' + Number(t.pnl).toFixed(2) : ''}`
     ).join('; ') || 'no trades yet';
+    const qxRiskKey = normalizeQxRisk(q.risk || s.qxRisk);
+    const qxRisk = QX_RISK[qxRiskKey];
     const qxLines = [
       'Site: Quotex (Call/Put binary options on real market candles) · asset ' + (q.asset || s.qxAsset || 'EURUSD_otc') +
-        ' · expiry ' + (Number(q.duration || s.qxDuration) === 3 ? '3 seconds (Quotex min accepted 5s)' : '1 minute (60s)') +
+        ' · expiry ' + qxExpiryLabel({ qxTimeMode: q.timeMode || s.qxTimeMode, qxDuration: q.duration || s.qxDuration, qxFixedTime: q.fixedTime || s.qxFixedTime }) +
+        ' · risk ' + qxRisk.label + ' (' + qxRisk.note + ')' +
         ' · account ' + (q.demo !== false ? 'DEMO' : 'LIVE REAL MONEY'),
       'Quotex connection: ' + (q.connected ? 'connected' : 'connecting') + (q.ready ? ' ready' : ' not ready') + ' · price ' + Number(q.price || 0).toFixed(5) +
         ' · payout ' + Number(q.payout || 0).toFixed(0) + '% · demo balance $' + Number(q.demoBalance || 0).toFixed(2) + ' · live balance $' + Number(q.liveBalance || 0).toFixed(2),
       'Auto-trade status: ' + (snap.status || 'stopped') + (snap.stopReason ? ' (' + snap.stopReason + ')' : ''),
-      'Strategy: ' + (s.strategy === 'ai' ? 'AI trade (Gemini)' : (s.strategy === 'random' ? 'random CALL/PUT every expiry' : 'smart follow last candle')) +
+      'Strategy: ' + (s.strategy === 'autopilot' ? 'AI Autopilot (AI picks market, expiry, CALL/PUT and stake from balance & target profit)' : (s.strategy === 'ai' ? 'AI trade (Gemini)' : (s.strategy === 'random' ? 'random CALL/PUT every expiry' : 'smart follow last candle · doubling ladder 1x→2x→4x→8x after losses, win resets to 1x'))) +
         ' · Quotex stake $' + Number(s.amount || 0).toFixed(2),
       'Session: pnl $' + Number(ses.pnl || 0).toFixed(2) + ', rounds ' + Number(ses.rounds || 0) + ', wins ' + Number(ses.wins || 0) + ', losses ' + Number(ses.losses || 0) + ', stop loss $' + Number(s.stopLoss || 0).toFixed(2) + ', profit target $' + Number(s.stopProfit || 0).toFixed(2),
       'Recent Quotex trades (newest first): ' + qxTrades,
@@ -806,11 +809,11 @@ const LIVE_TOOLS = [{
     },
     {
       name: 'set_strategy',
-      description: 'Switch the WinGo trading strategy: smart (follow last result), random (random side every round), or ai (Gemini trade). Use when the user says "random koro", "smart follow e dao", "AI trade on koro".',
+      description: 'Switch the trading strategy: smart (follow last result), random (random side every round), ai (Gemini trade), or on Quotex autopilot (AI scans markets, changes market, picks expiry + side + stake itself from balance & target profit). Use when the user says "random koro", "smart follow e dao", "AI trade on koro", "autopilot koro".',
       parameters: {
         type: 'OBJECT',
         properties: {
-          strategy: { type: 'STRING', enum: ['smart', 'random', 'ai'], description: 'smart, random or ai' }
+          strategy: { type: 'STRING', enum: ['smart', 'random', 'ai', 'autopilot'], description: 'smart, random, ai or autopilot (Quotex only)' }
         },
         required: ['strategy']
       }
@@ -824,6 +827,19 @@ const LIVE_TOOLS = [{
           risk: { type: 'STRING', enum: ['low', 'mid', 'high'], description: 'low, mid or high' }
         },
         required: ['risk']
+      }
+    },
+    {
+      name: 'set_quotex_config',
+      description: 'Change Quotex trading options without placing a trade: expiry duration in seconds (5..14400, e.g. 30 for "30 second", 60 for 1 minute, 300 for 5 minutes), time mode timer (fixed duration) or fixed (fixed clock expiry), fixedTime as 24h HH:MM in Asia/Dhaka when mode is fixed, and risk normal (skips weak setups) / mid (a little more risk) / high (never skips, ignores chop wait). Use when the user says "30 second e trade koro", "5 minute expiry dao", "fixed time 2:30 koro", "risk high koro", etc.',
+      parameters: {
+        type: 'OBJECT',
+        properties: {
+          duration: { type: 'NUMBER', description: 'Expiry length in seconds, 5 to 14400 (e.g. 30, 60, 120, 300)' },
+          timeMode: { type: 'STRING', enum: ['timer', 'fixed'], description: 'timer = fixed duration from entry; fixed = expiry at fixed clock time (Dhaka)' },
+          fixedTime: { type: 'STRING', description: 'Fixed expiry clock time in 24-hour HH:MM, Asia/Dhaka (e.g. "14:30"). Required when timeMode is fixed.' },
+          risk: { type: 'STRING', enum: ['normal', 'mid', 'high'], description: 'normal skips weak setups, mid takes a little risk, high never holds back' }
+        }
       }
     }
   ]
@@ -851,7 +867,7 @@ function liveTradingStatus(eng) {
   const q = snap.quotex || {};
   if (isQx) {
     // bias hint from the newest candle direction (full call/put analysis happens inside place_trade)
-    const cs = (eng.qx && typeof eng.qx.getCandles === 'function') ? eng.qx.getCandles(q.asset || s.qxAsset || 'EURUSD_otc', Number(q.duration || s.qxDuration) === 3 ? 3 : 60) : [];
+    const cs = (eng.qx && typeof eng.qx.getCandles === 'function') ? eng.qx.getCandles(q.asset || s.qxAsset || 'EURUSD_otc', normalizeQxDuration(q.duration || s.qxDuration)) : [];
     const cl = cs[cs.length - 1];
     if (cl) suggestedSide = Number(cl.c) >= Number(cl.o) ? 'call' : 'put';
   }
@@ -867,7 +883,11 @@ function liveTradingStatus(eng) {
     baseStake: Number(provider === 'aviator' ? s.avAmount : s.amount) || 0,
     currency: isQx ? 'USD' : 'BDT',
     quotexAsset: isQx ? (q.asset || s.qxAsset || 'EURUSD_otc') : undefined,
-    quotexDuration: isQx ? (Number(q.duration || s.qxDuration) === 3 ? 3 : 60) : undefined,
+    quotexDuration: isQx ? normalizeQxDuration(q.duration || s.qxDuration) : undefined,
+    quotexTimeMode: isQx ? (q.timeMode === 'fixed' ? 'fixed' : 'timer') : undefined,
+    quotexFixedTime: isQx ? (q.fixedTime || s.qxFixedTime || '') : undefined,
+    quotexExpiryLabel: isQx ? qxExpiryLabel({ qxDuration: q.duration || s.qxDuration, qxTimeMode: q.timeMode || s.qxTimeMode, qxFixedTime: q.fixedTime || s.qxFixedTime }) : undefined,
+    quotexRisk: isQx ? normalizeQxRisk(q.risk || s.qxRisk) : undefined,
     quotexAccount: isQx ? (q.demo !== false ? 'demo' : 'live') : undefined,
     quotexPayoutPct: isQx ? Number(q.payout || 0) : undefined,
     armedSide,
@@ -902,7 +922,7 @@ async function runLiveTool(eng, name, args) {
       const forcedSide = (sideRaw === 'call' || sideRaw === 'put') ? sideRaw
         : ((sideRaw === 'up' || sideRaw === 'buy') ? 'call' : ((sideRaw === 'down' || sideRaw === 'sell') ? 'put' : ''));
       const hasMin = a.minChance !== undefined && a.minChance !== null && String(a.minChance).trim() !== '' && Number.isFinite(Number(a.minChance));
-      const minChance = hasMin ? Math.max(1, Math.min(95, Math.round(Number(a.minChance)))) : 60;
+      let minChance = hasMin ? Math.max(1, Math.min(95, Math.round(Number(a.minChance)))) : 60;
       const hasAmount = a.amount !== undefined && a.amount !== null && String(a.amount).trim() !== '';
       const amt = hasAmount ? Number(a.amount) : null;
       if (hasAmount && (!Number.isFinite(amt) || amt < 1 || amt > 1000000)) {
@@ -913,8 +933,13 @@ async function runLiveTool(eng, name, args) {
       const qx = eng.qx;
       const q = eng.qxState ? eng.qxState() : {};
       if (!qx || !qx.ready) return { ok: false, error: 'Quotex is not connected yet — wait a few seconds and ask again. No trade was taken.' };
+      const riskKey = normalizeQxRisk(q.risk || (eng.state && eng.state.settings && eng.state.settings.qxRisk));
+      const risk = QX_RISK[riskKey];
+      if (!hasMin) minChance = Math.max(risk.minChance, risk.skipDisabled ? 1 : 55);
       const asset = q.asset || 'EURUSD_otc';
-      const dur = Number(q.duration) === 3 ? 3 : 60;
+      const dur = normalizeQxDuration(q.duration);
+      const timeMode = q.timeMode === 'fixed' ? 'fixed' : 'timer';
+      const fixedTime = String(q.fixedTime || '').trim();
       const candles = qx.getCandles(asset, dur);
       const quotes = qx.getQuotes(asset);
       if (!candles.length) return { ok: false, error: 'Quotex candles for ' + asset + ' are still loading — try again in a few seconds. No trade was taken.' };
@@ -928,16 +953,22 @@ async function runLiveTool(eng, name, args) {
       const analysis = await ai.qxSignal({
         asset, duration: dur, demo: q.demo !== false, candles, quotes,
         payout: Number(q.payout || 0) || 90, balance: bal, stake: baseAmount,
-        currency: 'USD', forcedSide: forcedSide || undefined, minChance
+        currency: 'USD', forcedSide: forcedSide || undefined, minChance,
+        riskMode: riskKey, timeMode, fixedTime
       });
       if (!analysis || !analysis.ok) {
         return { ok: false, error: 'Quotex market analysis failed: ' + ((analysis && analysis.error) || 'Gemini error') };
       }
       const chancePct = Math.max(1, Math.min(95, Math.round(Number(analysis.chancePct) || 0)));
-      const side = String(analysis.side || forcedSide || '').toLowerCase();
-      const label = side === 'call' ? 'CALL' : (side === 'put' ? 'PUT' : side.toUpperCase());
+      let side = String(analysis.side || forcedSide || '').toLowerCase();
       const reason = String(analysis.reason || '').slice(0, 220);
-      const analystSkip = String(analysis.action || 'bet').toLowerCase() === 'skip';
+      const analystSkip = !risk.skipDisabled && String(analysis.action || 'bet').toLowerCase() === 'skip';
+      if (risk.skipDisabled && (side !== 'call' && side !== 'put')) {
+        const lastC = candles[candles.length - 1];
+        side = lastC && Number(lastC.c) >= Number(lastC.o) ? 'call' : 'put';
+      }
+      const label = side === 'call' ? 'CALL' : (side === 'put' ? 'PUT' : side.toUpperCase());
+      const expNote = timeMode === 'fixed' && fixedTime ? (' at fixed ' + fixedTime + ' Dhaka') : (' with ' + dur + 's expiry');
       if (analystSkip || chancePct < minChance) {
         return {
           ok: true, placed: false, skipped: true,
@@ -958,12 +989,12 @@ async function runLiveTool(eng, name, args) {
       Object.assign(st, {
         ok: true, placed: true, armed: true, skipped: false,
         side: r.side || side, label: r.label || label, amount: stake, currency: 'USD',
-        asset, duration: dur, chancePct, thresholdPct: minChance, reason,
+        asset, duration: dur, timeMode, fixedTime, risk: riskKey, chancePct, thresholdPct: minChance, reason,
         model: analysis.model || '',
         direct: r.already ? 'next_expiry_of_running_bot' : 'single_expiry_then_stop',
         message: r.already
-          ? 'Next expiry of the running Quotex auto-trade is armed on ' + (r.label || label) + ' for $' + stake + ' on ' + asset + '. Real chance ' + chancePct + '%. Reason: ' + reason + '.'
-          : 'Direct single-expiry Quotex trade armed on ' + (r.label || label) + ' for $' + stake + ' on ' + asset + ' — the auto-trading bot is NOT started; it stops after this one expiry. Real chance ' + chancePct + '%. Reason: ' + reason + '.'
+          ? 'Next expiry of the running Quotex auto-trade is armed on ' + (r.label || label) + ' for $' + stake + ' on ' + asset + expNote + '. Real chance ' + chancePct + '%. Reason: ' + reason + '.'
+          : 'Direct single-expiry Quotex trade armed on ' + (r.label || label) + ' for $' + stake + ' on ' + asset + expNote + ' — the auto-trading bot is NOT started; it stops after this one expiry. Real chance ' + chancePct + '%. Reason: ' + reason + '.'
       });
       return st;
     }
@@ -1088,10 +1119,13 @@ async function runLiveTool(eng, name, args) {
   if (name === 'get_trading_status') return liveTradingStatus(eng);
   if (name === 'set_strategy') {
     const strategy = String(a.strategy || '').trim().toLowerCase();
-    if (!['smart', 'random', 'ai'].includes(strategy)) {
-      return { ok: false, error: 'Strategy must be smart, random or ai' };
+    if (!['smart', 'random', 'ai', 'autopilot'].includes(strategy)) {
+      return { ok: false, error: 'Strategy must be smart, random, ai or autopilot' };
     }
-    if (strategy === 'ai' && eng.provider() !== 'aviator' && !eng.aiTrader().hasKey()) {
+    if (strategy === 'autopilot' && eng.provider() !== 'quotex') {
+      return { ok: false, error: 'AI Autopilot is available on Quotex only' };
+    }
+    if ((strategy === 'ai' || strategy === 'autopilot') && eng.provider() !== 'aviator' && !eng.aiTrader().hasKey()) {
       return { ok: false, error: 'AI strategy needs a Gemini API key stored on this account' };
     }
     eng.updateSettings({ strategy });
@@ -1110,6 +1144,35 @@ async function runLiveTool(eng, name, args) {
     st.message = 'Aviator risk profile set to ' + risk.toUpperCase() + '.';
     return st;
   }
+  if (name === 'set_quotex_config') {
+    const patch = {};
+    if (a.duration !== undefined && a.duration !== null && String(a.duration).trim() !== '') {
+      const d = Number(a.duration);
+      if (!Number.isFinite(d) || d < 5 || d > 14400) return { ok: false, error: 'Quotex duration must be between 5 and 14400 seconds' };
+      patch.qxDuration = Math.round(d);
+    }
+    if (a.timeMode !== undefined && a.timeMode !== null && String(a.timeMode).trim() !== '') {
+      const tm = String(a.timeMode).trim().toLowerCase();
+      if (tm !== 'timer' && tm !== 'fixed') return { ok: false, error: 'timeMode must be timer or fixed' };
+      patch.qxTimeMode = tm;
+    }
+    if (a.fixedTime !== undefined && a.fixedTime !== null && String(a.fixedTime).trim() !== '') {
+      const m = /^(\d{1,2}):(\d{2})$/.exec(String(a.fixedTime).trim());
+      if (!m || Number(m[1]) > 23 || Number(m[2]) > 59) return { ok: false, error: 'fixedTime must be HH:MM (24h, Asia/Dhaka)' };
+      patch.qxFixedTime = String(m[1]).padStart(2, '0') + ':' + m[2];
+      if (patch.qxTimeMode === undefined) patch.qxTimeMode = 'fixed';
+    }
+    if (a.risk !== undefined && a.risk !== null && String(a.risk).trim() !== '') {
+      const rk = String(a.risk).trim().toLowerCase();
+      if (rk !== 'normal' && rk !== 'mid' && rk !== 'high') return { ok: false, error: 'risk must be normal, mid or high' };
+      patch.qxRisk = rk;
+    }
+    if (!Object.keys(patch).length) return { ok: false, error: 'Nothing to change — pass duration, timeMode, fixedTime or risk' };
+    eng.updateSettings(patch);
+    const st = liveTradingStatus(eng);
+    st.message = 'Quotex config updated: expiry ' + (st.quotexExpiryLabel || '') + ', risk ' + String(st.quotexRisk || '').toUpperCase() + '.';
+    return st;
+  }
   return { ok: false, error: 'Unknown tool: ' + name };
 }
 
@@ -1124,14 +1187,15 @@ function buildLiveInstruction(eng) {
     '- start_trading: use ONLY when the user explicitly asks to run the continuous auto-trading bot ("bot start koro", "auto bot chalu koro", "auto trade start koro", "bot chalu koro"). Never call it for single-trade commands.',
     '- stop_trading: stop auto-trading now ("stop koro", "bondho koro", "theme jao", "off koro").',
     '- get_trading_status: read status, balance, profit/loss, streak, current stake, market, armed side, strategy or suggestedSide before answering any account question or resolving an unclear "eita".',
-    '- set_strategy: switch smart / random / ai only when asked ("random koro", "smart follow e dao", "AI trade on koro").',
+    '- set_strategy: switch smart / random / ai only when asked ("random koro", "smart follow e dao", "AI trade on koro"); on Quotex also autopilot ("autopilot koro", "AI nije trade koruk") which lets the AI pick market, expiry, side and stake itself.',
     '- set_aviator_risk: switch Aviator risk low / mid / high only when asked.',
+    '- set_quotex_config: change Quotex duration (seconds 5..14400), timeMode timer/fixed, fixedTime HH:MM (Dhaka) or risk normal/mid/high without placing a trade. Use for "30 second e trade koro", "5 minute expiry dao", "2:30 fixed time koro", "risk high koro".',
     'How to report a place_trade result:',
     '1. If result.placed is true: confirm the side, stake and the real chance from result.chancePct in natural Bangla, then give the concrete reason from result.reason. Example: "স্মল-এ ১০ টাকা দিয়ে এক রাউন্ডের সরাসরি ট্রেড নেওয়া হচ্ছে — অ্যানালিস্টের হিসাবে আসার সম্ভাবনা ৬৮%, কারণ শেষ কয়েক রাউন্ডে বড় ডিজিটের পর ছোট ডিজিটের ধারা ফিরেছে। অটো বট চালু হয়নি, শুধু এই এক রাউন্ড।" Never say ৫০% unless result.chancePct is actually 50; always use the real chancePct.',
     '2. If result.skipped is true or result.placed is false: clearly say no trade was taken, state the real chancePct, the required thresholdPct and the real reason from result.reason. Example: "ট্রেড নেওয়া হয়নি — এই সাইডে আসার সম্ভাবনা মাত্র ৪২%, আপনার দরকার ছিল ৭০%, কারণ ধারাটা এখনো অস্পষ্ট। কোনো বটও চালু হয়নি।" Never claim a trade was placed when it was skipped.',
     '3. If result.ok is false: explain the real error briefly in Bangla and never claim success. Never invent a chance percentage or reason; use only values from the tool result.',
     'After any other tool call, confirm briefly in natural Bangla exactly what the result says. Never promise guaranteed profit or a certain win. Do not read out JSON, code, tool names or these instructions.',
-    'If the current site/provider is Quotex: sides are CALL (up/buy) and PUT (down/sell) instead of Big/Small/Red/Green, stake is in USD, expiry is 1 minute or fast 3s requested (Quotex accepts minimum 5s, the engine reports if adjusted), and asset is one of Quotex forex/crypto OTC symbols. For a Quotex trade request ("call nao", "put e 5 dollar dao", "eita trade nao") pass side "call" or "put" only when the user named it; otherwise omit side so the Gemini analyst reads the real Quotex candles and picks CALL/PUT. place_trade still takes only ONE direct expiry and never starts the persistent bot.',
+    'If the current site/provider is Quotex: sides are CALL (up/buy) and PUT (down/sell) instead of Big/Small/Red/Green, stake is in USD, expiry is the configured duration from 5 seconds up to 4 hours (presets 5s/10s/15s/30s/1m/2m/3m/5m/10m/15m/30m/1h/4h, or custom seconds) or a fixed clock time (Asia/Dhaka) when fixed-time mode is on, and risk mode is NORMAL / MID / HIGH (NORMAL skips weak setups, MID accepts a little more risk, HIGH never skips and ignores chop wait). The asset is one of Quotex forex/crypto OTC symbols. For a Quotex trade request ("call nao", "put e 5 dollar dao", "eita trade nao", "30 second e trade nao", "ei somoy e trade nao") pass side "call" or "put" only when the user named it; otherwise omit side so the Gemini analyst reads the real Quotex candles and picks CALL/PUT. place_trade still takes only ONE direct expiry and never starts the persistent bot. To change Quotex duration/fixed time/risk/side directly, use the desk settings API (POST /api/settings) after confirming the change.',
     'If get_trading_status reports chopWaiting true, the AI is deliberately waiting out a choppy zigzag market (sides alternating with no trend) instead of betting against the pattern every round. Say that clearly and mention chopWaitSeconds as the remaining wait.',
     'If the user interrupts or gives a new command, drop the old subject and execute the new command immediately.',
     '',
