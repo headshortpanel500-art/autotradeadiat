@@ -1,0 +1,109 @@
+[
+  {
+    "domain": ".facebook.com",
+    "expirationDate": 1830252145.868286,
+    "hostOnly": false,
+    "httpOnly": true,
+    "name": "ps_l",
+    "path": "/",
+    "sameSite": "lax",
+    "secure": true,
+    "session": false,
+    "value": "1"
+  },
+  {
+    "domain": ".facebook.com",
+    "expirationDate": 1830247840.912594,
+    "hostOnly": false,
+    "httpOnly": true,
+    "name": "datr",
+    "path": "/",
+    "sameSite": "no_restriction",
+    "secure": true,
+    "session": false,
+    "value": "oAUIa41n5j4Osq3zXeUoX4J2"
+  },
+  {
+    "domain": ".facebook.com",
+    "expirationDate": 1805389270.482686,
+    "hostOnly": false,
+    "httpOnly": true,
+    "name": "fr",
+    "path": "/",
+    "sameSite": "no_restriction",
+    "secure": true,
+    "session": false,
+    "value": "1YMdU29AwvTdcMYue.AWeMq254SeWXSqwg1o-ZKHVVu-h4n1DfuOYlzytNAPT8GNa1aTs.BrJWbW..AAA.0.0.BrJWbW.AWe3FJVtgSV4jTpDTXF14aPgSVg"
+  },
+  {
+    "domain": ".facebook.com",
+    "expirationDate": 1829149270.482754,
+    "hostOnly": false,
+    "httpOnly": true,
+    "name": "xs",
+    "path": "/",
+    "sameSite": "no_restriction",
+    "secure": true,
+    "session": false,
+    "value": "15%3AQdu-o-6zHmon-A%3A2%3A1797609582%3A-1%3A-1%3A%3AAc3kFzdM_PIwwwCw_-iCm73LEwg73MzTDfcXHJmFXw"
+  },
+  {
+    "domain": ".facebook.com",
+    "expirationDate": 1829149270.482574,
+    "hostOnly": false,
+    "httpOnly": false,
+    "name": "c_user",
+    "path": "/",
+    "sameSite": "no_restriction",
+    "secure": true,
+    "session": false,
+    "value": "61594532253566"
+  },
+  {
+    "domain": ".facebook.com",
+    "hostOnly": false,
+    "httpOnly": false,
+    "name": "presence",
+    "path": "/",
+    "sameSite": null,
+    "secure": true,
+    "session": true,
+    "value": "C%7B%22t3%22%3A%5B%5D%2C%22utc3%22%3A1797615645648%2C%22v%22%3A1%7D"
+  },
+  {
+    "domain": ".facebook.com",
+    "expirationDate": 1830252145.868452,
+    "hostOnly": false,
+    "httpOnly": true,
+    "name": "ps_n",
+    "path": "/",
+    "sameSite": "no_restriction",
+    "secure": true,
+    "session": false,
+    "value": "1"
+  },
+  {
+    "domain": ".facebook.com",
+    "expirationDate": 1832169584.081263,
+    "hostOnly": false,
+    "httpOnly": true,
+    "name": "sb",
+    "path": "/",
+    "sameSite": "no_restriction",
+    "secure": true,
+    "session": false,
+    "value": "oAUIa-ULEqb9I2RXIuDt3L3x"
+  },
+  {
+    "domain": ".facebook.com",
+    "expirationDate": 1798218072,
+    "hostOnly": false,
+    "httpOnly": false,
+    "name": "wd",
+    "path": "/",
+    "sameSite": "lax",
+    "secure": true,
+    "session": false,
+    "value": "1920x929"
+  }
+]
