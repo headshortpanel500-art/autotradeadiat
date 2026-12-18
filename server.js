@@ -5,7 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { WebSocketServer, WebSocket } = require('ws');
-const { Engine } = require('./lib/engine');
+const { Engine, CHOP_WAIT_MS } = require('./lib/engine');
 const { siteClient } = require('./lib/hgnice');
 const { proxyActive } = require('./lib/net');
 const db = require('./lib/db');
@@ -587,6 +587,11 @@ function buildLiveContext(eng) {
     'Recent trades (newest first): ' + trades,
     aiLast ? ('Last Gemini trade read: ' + (aiLast.side || (aiLast.action === 'skip' ? 'skip' : '')) + ' amount ' + Number(aiLast.amount || 0).toFixed(2) + ' taka, confidence ' + Math.round(Number(aiLast.confidence || 0) * 100) + '%, reason: ' + String(aiLast.reason || '').slice(0, 160)) : 'No AI trade decision yet'
   ];
+  if (ses.chopSince) {
+    lines.push('AI wait: choppy alternating market — AI is standing aside, ' +
+      Math.max(0, Math.round((CHOP_WAIT_MS - (Date.now() - Number(ses.chopSince))) / 1000)) +
+      's left (or until one side repeats twice)');
+  }
   return lines.join('\n');
 }
 
@@ -697,6 +702,8 @@ function liveTradingStatus(eng) {
     lossStreak: Number(ses.lossStreak || 0),
     pendingBets: pending,
     nextStakeOverride: Number(ses.nextStake || 0),
+    chopWaiting: !!ses.chopSince,
+    chopWaitSeconds: ses.chopSince ? Math.max(0, Math.round((CHOP_WAIT_MS - (Date.now() - Number(ses.chopSince))) / 1000)) : 0,
     recentTrades: recent
   };
 }
@@ -871,6 +878,7 @@ function buildLiveInstruction(eng) {
     '2. If result.skipped is true or result.placed is false: clearly say no trade was taken, state the real chancePct, the required thresholdPct and the real reason from result.reason. Example: "ট্রেড নেওয়া হয়নি — এই সাইডে আসার সম্ভাবনা মাত্র ৪২%, আপনার দরকার ছিল ৭০%, কারণ ধারাটা এখনো অস্পষ্ট। কোনো বটও চালু হয়নি।" Never claim a trade was placed when it was skipped.',
     '3. If result.ok is false: explain the real error briefly in Bangla and never claim success. Never invent a chance percentage or reason; use only values from the tool result.',
     'After any other tool call, confirm briefly in natural Bangla exactly what the result says. Never promise guaranteed profit or a certain win. Do not read out JSON, code, tool names or these instructions.',
+    'If get_trading_status reports chopWaiting true, the AI is deliberately waiting out a choppy zigzag market (sides alternating with no trend) instead of betting against the pattern every round. Say that clearly and mention chopWaitSeconds as the remaining wait.',
     'If the user interrupts or gives a new command, drop the old subject and execute the new command immediately.',
     '',
     'Current live context (may be stale after voice commands):',

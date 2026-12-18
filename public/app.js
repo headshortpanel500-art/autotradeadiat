@@ -796,8 +796,14 @@
     } else if (stratRaw === 'ai') {
       const errTxt = ai.lastError ? ' · last error: ' + esc(ai.lastError) : '';
       const lossTxt = sm.lossStreak > 0 ? ' · ' + sm.lossStreak + ' loss' + (sm.lossStreak > 1 ? 'es' : '') + ' in a row' : '';
+      const chopSince = Number((s.session && s.session.chopSince) || 0);
+      const chopSecs = chopSince ? Math.max(0, Math.round((90000 - (Date.now() - chopSince)) / 1000)) : 0;
       let body;
-      if (!ai.hasKey) {
+      if (chopSince) {
+        stripEl.className = 'smart-strip analyze';
+        body = '<b>Standing aside — choppy market</b> · sides alternating with no trend, so no bet against the pattern. ' +
+          'Resumes when one side repeats twice or in <b>' + chopSecs + 's</b>' + lossTxt;
+      } else if (!ai.hasKey) {
         stripEl.className = 'smart-strip analyze';
         body = '<b>Gemini key missing</b> — paste your API key below, it stays on this server.';
       } else if (ai.last && ai.last.ok !== false) {
@@ -811,7 +817,7 @@
         stripEl.className = 'smart-strip analyze';
         body = 'Gemini armed · waiting for the first decision · calls ' + Number(ai.calls || 0) + errTxt + lossTxt;
       }
-      stripEl.innerHTML = '<span class="tag">GEMINI AI</span><span>' + body + '</span>';
+      stripEl.innerHTML = '<span class="tag">' + (chopSince ? 'AI WAIT' : 'GEMINI AI') + '</span><span>' + body + '</span>';
     } else if (sm.phase === 'ANALYZING') {
       const famTxt = s.settings.mode === 'color' ? 'GREEN GREEN or RED RED' : 'BIG BIG or SMALL SMALL';
       stripEl.className = 'smart-strip analyze';
