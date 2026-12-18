@@ -245,6 +245,21 @@
       qrHint.innerHTML = '<b>WhatsApp → Linked Devices → Link a Device</b> · QR rotate hoy, expire hoye gele refresh hobe.';
     }
 
+    // pairing code display
+    const pairEl = $('waPairCode');
+    if (pairEl) {
+      if (wa.connected) {
+        pairEl.classList.add('hidden');
+        pairEl.textContent = '';
+      } else if (wa.pairingCode) {
+        pairEl.textContent = wa.pairingCode;
+        pairEl.classList.remove('hidden');
+      } else {
+        pairEl.classList.add('hidden');
+        pairEl.textContent = '';
+      }
+    }
+
     // Settings / stats
     fillConfig(cfg, false);
     const platformOn = MODE === 'facebook' ? cfg.fbEnabled !== false : cfg.waEnabled !== false;
@@ -321,6 +336,19 @@
     const r = await api('/api/social/whatsapp/connect', {});
     if (r.json && r.json.ok) { last = r.json; render(); setMsg('waMsg', 'QR generate hocche — niche image ashbe, phone diye scan korun.', 'ok'); }
     else setMsg('waMsg', (r.json && r.json.msg) || 'Connect failed', 'err');
+  }));
+  $('waPairBtn').addEventListener('click', () => action(async () => {
+    const phone = String($('waPhoneInput').value || '').replace(/\D/g, '');
+    if (phone.length < 10) { setMsg('waMsg', 'Puro number din country code soho (jemon 8801XXXXXXXXX)', 'warn'); return; }
+    setMsg('waMsg', 'Pairing code banano hocche… ektu wait korun', 'warn');
+    const r = await api('/api/social/whatsapp/pair', { phone });
+    if (r.json && r.json.ok) {
+      if (r.json.status) { last = r.json.status; render(); }
+      if (r.json.code) { $('waPairCode').textContent = r.json.code; $('waPairCode').classList.remove('hidden'); }
+      setMsg('waMsg', 'Pairing code ready: ' + (r.json.code || '') + ' — phone e WhatsApp → Linked Devices → Link with phone number e enter korun.', 'ok');
+    } else {
+      setMsg('waMsg', (r.json && r.json.msg) || 'Pairing code failed', 'err');
+    }
   }));
   $('waLogoutBtn').addEventListener('click', () => action(async () => {
     if (!confirm('WhatsApp session logout kore auth clear korben? Notun QR scan korte hobe.')) return;

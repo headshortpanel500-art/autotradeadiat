@@ -733,6 +733,13 @@ async function route(req, res) {
       const r = await social.updateConfig({ waEnabled: true, whatsappConnect: true });
       return sendJson(res, 200, r);
     }
+    if (req.method === 'POST' && p === '/api/social/whatsapp/pair') {
+      const body = await readBody(req);
+      const r = await social.requestWaPairing(body && body.phone);
+      if (!r.ok) return sendJson(res, 400, r);
+      const st = social.getStatus();
+      return sendJson(res, 200, { ok: true, code: r.code, status: st });
+    }
     if (req.method === 'POST' && p === '/api/social/whatsapp/logout') {
       await social.logoutWhatsApp();
       return sendJson(res, 200, social.getStatus());
