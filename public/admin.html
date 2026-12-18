@@ -29,7 +29,7 @@
   .ad-pill.mongo { color: var(--emerald-hi); border-color: rgba(16, 185, 129, 0.45); background: rgba(16, 185, 129, 0.1); }
   .ad-pill.local { color: var(--amber-hi); border-color: rgba(245, 158, 11, 0.45); background: rgba(245, 158, 11, 0.1); }
 
-  .ad-stats { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; }
+  .ad-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
   .ad-stat { position: relative; padding: 15px 16px 14px; border-radius: var(--radius-md);
     background: linear-gradient(135deg, rgba(255, 255, 255, 0.075) 0%, rgba(255, 255, 255, 0.02) 55%, rgba(255, 255, 255, 0.045) 100%);
     border: 1px solid var(--glass-border); backdrop-filter: blur(24px) saturate(120%); -webkit-backdrop-filter: blur(24px) saturate(120%);
@@ -75,7 +75,7 @@
     border: 1px solid rgba(255, 255, 255, 0.16); background: rgba(255, 255, 255, 0.05); color: var(--text-2); }
   .ad-tag.ar { color: #93c5fd; border-color: rgba(96, 165, 250, 0.4); background: rgba(96, 165, 250, 0.1); }
   .ad-tag.dkwin { color: #c4b5fd; border-color: rgba(167, 139, 250, 0.4); background: rgba(167, 139, 250, 0.1); }
-      .ad-tag.bgd88 { color: #fdba74; border-color: rgba(251, 146, 60, 0.4); background: rgba(251, 146, 60, 0.1); }
+  .ad-tag.bgd88 { color: #fdba74; border-color: rgba(251, 146, 60, 0.4); background: rgba(251, 146, 60, 0.1); }
   .ad-tag.quotex { color: #67e8f9; border-color: rgba(34, 211, 238, 0.4); background: rgba(34, 211, 238, 0.1); }
   .ad-tag.ok { color: var(--emerald-hi); border-color: rgba(16, 185, 129, 0.42); background: rgba(16, 185, 129, 0.1); }
   .ad-tag.blocked { color: var(--rose-hi); border-color: rgba(244, 63, 94, 0.42); background: rgba(244, 63, 94, 0.12); }
@@ -120,9 +120,12 @@
   .ad-hist-row { margin-top: 6px; font-size: 12px; color: var(--text-dim); word-break: break-word; line-height: 1.5; }
   .ad-hist-row b { color: var(--text-2); font-weight: 600; }
 
-  @media (max-width: 1020px) { .ad-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  @media (max-width: 1020px) { .ad-stat .v { font-size: 22px; } }
   @media (max-width: 600px) {
-    .ad-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .ad-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+    .ad-stat { padding: 12px 13px 11px; }
+    .ad-stat .v { font-size: 20px; }
+    .ad-stat:last-child { grid-column: 1 / -1; }
     .admin-app { padding: 12px 12px 46px; }
     .ad-drawer { border-radius: 22px 0 0 22px; padding: 20px 16px 34px; }
   }

@@ -170,7 +170,7 @@
       ['BDT Game', s.ar || 0, ''],
       ['DK Win', s.dkwin || 0, ''],
       ['BGD88', s.bgd88 || 0, ''],
-    ['Quotex', s.quotex || 0, '']
+      ['Quotex', s.quotex || 0, '']
     ];
     $('stats').innerHTML = cells.map(c =>
       '<div class="ad-stat"><div class="k">' + esc(c[0]) + '</div><div class="v ' + c[2] + '">' + esc(c[1]) + '</div></div>'

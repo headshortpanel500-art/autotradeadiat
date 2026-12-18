@@ -849,14 +849,9 @@
       $('cfgStrategy').value = s.settings.strategy || 'smart';
       $('cfgStopLoss').value = s.settings.stopLoss;
       $('cfgStopProfit').value = s.settings.stopProfit;
-      const qxAssetSel = $('cfgQxAsset');
+      const qxAssetEl = $('cfgQxAsset');
       const wantAsset = s.settings.qxAsset || qs.asset || 'EURUSD_otc';
-      if (qxAssetSel && !Array.from(qxAssetSel.options).some(o => o.value === wantAsset)) {
-        const opt = document.createElement('option');
-        opt.value = wantAsset; opt.textContent = wantAsset;
-        qxAssetSel.appendChild(opt);
-      }
-      if (qxAssetSel) qxAssetSel.value = wantAsset;
+      if (qxAssetEl) qxAssetEl.value = wantAsset;
       if ($('cfgQxDuration')) $('cfgQxDuration').value = Number(s.settings.qxDuration) === 3 ? '3' : '60';
       if ($('cfgQxDemo')) $('cfgQxDemo').value = s.settings.qxDemo === false ? '0' : '1';
     }
@@ -1162,12 +1157,102 @@
 
     $('liveMarketPanel').classList.toggle('hidden', isAv || isQx);
     $('avPanel').classList.toggle('hidden', !isAv);
-    if ($('qxPanel')) {
-      $('qxPanel').classList.toggle('hidden', !isQx);
-      if (isQx) renderQxPanel(s);
+    if ($('qxDesk')) {
+      $('qxDesk').classList.toggle('hidden', !isQx);
+      if (isQx) { renderQxPanel(s); renderQxMarkets(s); }
     }
     if (isAv) renderAviator(s, running);
     else if (!isQx) renderLiveMarket(s, running);
+  }
+
+  // ---------- Quotex markets side list ----------
+  const QX_FALLBACK_UI = [
+    { symbol: 'EURUSD_otc', name: 'EUR/USD (OTC)', category: 'currency', payout: 0, otc: true },
+    { symbol: 'GBPUSD_otc', name: 'GBP/USD (OTC)', category: 'currency', payout: 0, otc: true },
+    { symbol: 'USDJPY_otc', name: 'USD/JPY (OTC)', category: 'currency', payout: 0, otc: true },
+    { symbol: 'AUDUSD_otc', name: 'AUD/USD (OTC)', category: 'currency', payout: 0, otc: true },
+    { symbol: 'USDCAD_otc', name: 'USD/CAD (OTC)', category: 'currency', payout: 0, otc: true },
+    { symbol: 'NZDUSD_otc', name: 'NZD/USD (OTC)', category: 'currency', payout: 0, otc: true },
+    { symbol: 'EURGBP_otc', name: 'EUR/GBP (OTC)', category: 'currency', payout: 0, otc: true },
+    { symbol: 'BTCUSD_otc', name: 'BTC/USD (OTC)', category: 'cryptocurrency', payout: 0, otc: true }
+  ];
+  let qxSearch = '';
+  let qxMktSig = '';
+  function qxMktList(s) {
+    const ins = (s.quotex && Array.isArray(s.quotex.instruments) && s.quotex.instruments.length)
+      ? s.quotex.instruments : QX_FALLBACK_UI;
+    return ins.slice().sort((a, b) => {
+      if (!!b.otc !== !!a.otc) return b.otc ? 1 : -1;
+      if ((b.payout || 0) !== (a.payout || 0)) return (b.payout || 0) - (a.payout || 0);
+      return String(a.name || a.symbol).localeCompare(String(b.name || b.symbol));
+    });
+  }
+  function qxSelected(s) {
+    return (s && s.settings && s.settings.qxAsset) || (s && s.quotex && s.quotex.asset) || $('cfgQxAsset').value || 'EURUSD_otc';
+  }
+  function syncQxAssetLabels(s) {
+    const sym = qxSelected(s);
+    const list = qxMktList(s || {});
+    const item = list.find(x => x.symbol === sym);
+    if ($('cfgQxAsset')) $('cfgQxAsset').value = sym;
+    if ($('cfgQxAssetLabel')) $('cfgQxAssetLabel').textContent = item ? item.name : sym;
+    if ($('cfgQxAssetCode')) $('cfgQxAssetCode').textContent = sym;
+    return { sym, list };
+  }
+  function setQxAsset(sym) {
+    if (!sym) return;
+    if ($('cfgQxAsset')) $('cfgQxAsset').value = sym;
+    const cur = state || {};
+    if (!cur.settings) cur.settings = {};
+    cur.settings.qxAsset = sym;
+    syncQxAssetLabels(cur);
+    settingsDirty = true;
+    pushSettings();
+    renderQxMarkets(cur);
+    if (typeof renderState === 'function') {
+      // update the live desk header right away while the server confirms
+      if ($('qxAssetLine')) $('qxAssetLine').textContent = sym + ' · ' + (Number(cur.settings.qxDuration) === 3 ? 'fast' : '1 minute');
+    }
+  }
+  function renderQxMarkets(s) {
+    const listEl = $('qxMarketList');
+    if (!listEl) return;
+    const { sym, list } = syncQxAssetLabels(s);
+    const q = qxSearch;
+    const shown = q ? list.filter(x => (String(x.symbol) + ' ' + String(x.name) + ' ' + String(x.category || '')).toLowerCase().includes(q)) : list;
+    const sig = sym + '|' + q + '|' + list.length + '|' + shown.length + '|' + list.map(x => x.symbol + ':' + (x.payout || 0) + ':' + (x.active === false ? '0' : '1')).join(',');
+    if (sig === qxMktSig) return;
+    qxMktSig = sig;
+    if ($('qxMarketCount')) $('qxMarketCount').textContent = shown.length + (shown.length === list.length ? ' markets' : ' / ' + list.length);
+    const scroll = listEl.scrollTop;
+    if (!shown.length) {
+      listEl.innerHTML = '<div class="qx-mkt-empty">Kono market match koreni — onno naam ba symbol search koro.</div>';
+      return;
+    }
+    listEl.innerHTML = shown.map(x => {
+      const pay = Number(x.payout) > 0 ? Math.round(Number(x.payout)) + '%' : '—';
+      const active = x.symbol === sym;
+      const off = x.active === false;
+      return '<button type="button" class="qx-mkt' + (active ? ' active' : '') + (off ? ' is-off' : '') + '" data-symbol="' + esc(x.symbol) + '" title="' + esc(x.name + ' · ' + x.symbol + (off ? ' · market closed' : '')) + '">' +
+        '<span class="qx-mkt-main"><span class="qx-mkt-name">' + esc(x.name || x.symbol) + '</span>' +
+        '<span class="qx-mkt-code">' + esc(x.symbol) + (x.otc ? ' · OTC' : '') + (off ? ' · closed' : '') + '</span></span>' +
+        '<span class="qx-mkt-pay">' + pay + '</span>' +
+        '<span class="qx-mkt-pick">' + (active ? '✓' : '') + '</span></button>';
+    }).join('');
+    listEl.scrollTop = scroll;
+  }
+  if ($('qxMarketList')) {
+    $('qxMarketList').addEventListener('click', e => {
+      const btn = e.target.closest ? e.target.closest('.qx-mkt') : null;
+      if (!btn) return;
+      setQxAsset(btn.getAttribute('data-symbol') || '');
+    });
+  }
+  if ($('qxMarketSearch')) {
+    $('qxMarketSearch').addEventListener('input', () => {
+      qxSearch = String($('qxMarketSearch').value || '').trim().toLowerCase();
+      if (state) renderQxMarkets(state);
+    });
   }
 
   // ---------- Quotex live desk ----------

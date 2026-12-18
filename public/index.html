@@ -73,15 +73,21 @@
           <span class="field-label">Password</span>
           <input id="loginPassword" type="password" placeholder="••••••••" autocomplete="current-password">
         </label>
-        <label class="field hidden" id="loginCookiesWrap">
-          <span class="field-label">Quotex Cookies / Session JSON</span>
-          <textarea id="loginCookies" rows="4" spellcheck="false" autocomplete="off" placeholder="Cookies JSON (Cookie-Editor) OR window.settings JSON (browser console) paste koro" style="width:100%;resize:vertical;font-family:ui-monospace,monospace;font-size:11px"></textarea>
-          <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px">
-            <button id="qxOpenBtn" class="btn btn-ghost" type="button" style="flex:1 1 auto">Quotex tab khulo</button>
-            <a id="qxBookmarklet" href="#" draggable="true" title="Bookmark bar e drag koro" style="flex:1 1 auto;text-align:center;padding:10px 12px;border-radius:10px;border:1px dashed rgba(255,255,255,.35);font-size:12px;font-weight:600;color:inherit;text-decoration:none;cursor:grab">⇱ Bot e pathao</a>
+        <div class="field hidden qx-auth" id="loginCookiesWrap">
+          <div class="qx-auth-head">
+            <span class="field-label">Quotex Login</span>
+            <span class="qx-auth-chip">COOKIES / SESSION JSON</span>
           </div>
-          <p style="margin:6px 0 0;font-size:10.5px;line-height:1.5;opacity:.72">Ei link ta ekbar bookmark bar e drag koro. Quotex tab e login kore bookmark click korle session auto collect hoye ei bot e login hoye jabe.</p>
-        </label>
+          <div class="qx-auth-actions">
+            <button id="qxOpenBtn" class="btn btn-primary qx-open-btn" type="button">Open Quotex <span>↗</span></button>
+            <a id="qxBookmarklet" class="qx-bookmark" href="#" draggable="true" title="Bookmark bar e drag koro">⇱ Bot e pathao</a>
+          </div>
+          <p class="qx-auth-hint"><b>⇱ Bot e pathao</b> link ta bookmark bar e drag koro (ekbar). Quotex tab e login kore bookmark click korle ei bot e auto login hoye jabe.</p>
+          <div class="qx-json-wrap">
+            <textarea id="loginCookies" rows="4" spellcheck="false" autocomplete="off" placeholder="Ba manually paste koro: Cookies JSON (Cookie-Editor) / window.settings JSON (browser console)"></textarea>
+            <span class="qx-json-corner">JSON</span>
+          </div>
+        </div>
         <label class="field hidden" id="loginCodeWrap">
           <span class="field-label">Email verification code</span>
           <input id="loginCode" type="text" inputmode="numeric" placeholder="Quotex email e pathano code" autocomplete="one-time-code">
@@ -319,8 +325,9 @@
     </div>
   </section>
 
-  <!-- Quotex live desk: Call/Put on real candles -->
-  <section id="qxPanel" class="panel glass-panel hidden">
+  <!-- Quotex live desk: Call/Put on real candles + side market list -->
+  <div id="qxDesk" class="qx-desk hidden">
+  <section id="qxPanel" class="panel glass-panel">
     <div class="panel-head">
       <div class="panel-title">
         <h2>Quotex Live</h2>
@@ -344,6 +351,20 @@
       </div>
     </div>
   </section>
+  <aside id="qxMarkets" class="panel glass-panel qx-markets">
+    <div class="panel-head">
+      <div class="panel-title">
+        <h2>Markets</h2>
+        <span class="panel-sub">payout % · click to select</span>
+      </div>
+      <div class="panel-pills"><span class="pill" id="qxMarketCount">—</span></div>
+    </div>
+    <div class="qx-market-search">
+      <input id="qxMarketSearch" type="search" placeholder="Search market… (EUR, OTC, BTC)" autocomplete="off" spellcheck="false">
+    </div>
+    <div class="qx-market-list" id="qxMarketList"></div>
+  </aside>
+  </div>
 
   <!-- Tier 3: 3-Column Asymmetric Command Workspace -->
   <main class="workspace-grid">
@@ -412,19 +433,11 @@
               <button type="button" class="av-risk-btn" data-av-risk="high"><b>HIGH</b><small>≤ 5.00x</small></button>
             </div>
           </div>
-          <label class="field qx-field hidden">
-            <span class="field-label">Quotex Asset</span>
-            <select id="cfgQxAsset">
-              <option value="EURUSD_otc">EUR/USD OTC (EURUSD_otc)</option>
-              <option value="GBPUSD_otc">GBP/USD OTC (GBPUSD_otc)</option>
-              <option value="USDJPY_otc">USD/JPY OTC (USDJPY_otc)</option>
-              <option value="AUDUSD_otc">AUD/USD OTC (AUDUSD_otc)</option>
-              <option value="USDCAD_otc">USD/CAD OTC (USDCAD_otc)</option>
-              <option value="NZDUSD_otc">NZD/USD OTC (NZDUSD_otc)</option>
-              <option value="EURGBP_otc">EUR/GBP OTC (EURGBP_otc)</option>
-              <option value="BTCUSD_otc">BTC/USD OTC (BTCUSD_otc)</option>
-            </select>
-          </label>
+          <input id="cfgQxAsset" type="hidden" value="EURUSD_otc">
+          <div class="field qx-field hidden">
+            <span class="field-label">Quotex Market <span class="field-hint">side list theke select koro</span></span>
+            <div class="qx-selected-box"><b id="cfgQxAssetLabel">EUR/USD (OTC)</b><code id="cfgQxAssetCode">EURUSD_otc</code></div>
+          </div>
           <label class="field qx-field hidden">
             <span class="field-label">Quotex Expiry</span>
             <select id="cfgQxDuration">

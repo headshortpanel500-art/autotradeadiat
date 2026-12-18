@@ -456,6 +456,51 @@ input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
 
 .login-shell { width: min(418px, 100%); }
 
+/* Quotex cookie/session JSON login box */
+.qx-auth { gap: 10px; }
+.qx-auth-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.qx-auth-chip {
+  font-family: var(--font-mono); font-size: 8.5px; font-weight: 700; letter-spacing: 0.12em;
+  color: var(--emerald-hi); background: rgba(16, 185, 129, 0.1);
+  border: 1px solid rgba(16, 185, 129, 0.35); border-radius: 999px; padding: 3px 8px;
+  white-space: nowrap;
+}
+.qx-auth-actions { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: stretch; }
+.qx-open-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.qx-open-btn span { font-size: 13px; line-height: 1; }
+.qx-bookmark {
+  display: inline-flex; align-items: center; gap: 5px; padding: 0 12px;
+  border-radius: var(--radius-sm); border: 1px dashed rgba(255, 255, 255, 0.26);
+  background: rgba(255, 255, 255, 0.04); color: var(--text-2);
+  font-size: 11.5px; font-weight: 700; text-decoration: none; cursor: grab; white-space: nowrap;
+  transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+}
+.qx-bookmark:hover { border-color: rgba(16, 185, 129, 0.55); background: rgba(16, 185, 129, 0.1); color: #fff; }
+.qx-auth-hint { margin: 0; font-size: 10.5px; line-height: 1.5; color: var(--text-dim); }
+.qx-auth-hint b { color: var(--emerald-hi); font-weight: 700; }
+.qx-json-wrap {
+  position: relative; border-radius: var(--radius-md);
+  border: 1px solid var(--glass-border); background: rgba(4, 6, 9, 0.55);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.qx-json-wrap:focus-within { border-color: rgba(16, 185, 129, 0.55); box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.12); }
+.qx-json-wrap textarea {
+  width: 100%; min-height: 86px; resize: vertical; display: block;
+  padding: 11px 12px 24px; border: 0; background: transparent; color: var(--text);
+  font-family: var(--font-mono); font-size: 11px; line-height: 1.5; outline: none;
+}
+.qx-json-wrap textarea::placeholder { color: var(--text-faint); }
+.qx-json-corner {
+  position: absolute; right: 9px; bottom: 7px; pointer-events: none;
+  font-family: var(--font-mono); font-size: 8px; font-weight: 700; letter-spacing: 0.14em;
+  color: var(--text-faint); background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 4px; padding: 2px 5px;
+}
+@media (max-width: 420px) {
+  .qx-auth-actions { grid-template-columns: 1fr; }
+  .qx-bookmark { justify-content: center; padding: 9px 12px; }
+}
+
 .login-card {
   padding: 30px 28px 24px;
   display: flex;
@@ -1331,4 +1376,56 @@ input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
   .av-mult.wait-text { font-size: 21px; }
   .av-panel .panel-title h2 { font-size: 13px; }
   .av-panel .panel-sub { font-size: 10.5px; }
+}
+
+/* ===== Quotex desk + side market list ===== */
+.qx-desk { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; align-items: start; }
+.qx-desk > * { min-width: 0; }
+.qx-markets { display: flex; flex-direction: column; padding-bottom: 14px; }
+.qx-markets .panel-head { margin-bottom: 10px; }
+.qx-markets .panel-title { flex-wrap: wrap; }
+.qx-market-search { margin-bottom: 9px; }
+.qx-market-search input {
+  width: 100%; height: 36px; padding: 0 12px; border-radius: 999px;
+  border: 1px solid var(--glass-border); background: rgba(255, 255, 255, 0.035);
+  color: var(--text); font-family: var(--font-sans); font-size: 12px; outline: none;
+}
+.qx-market-search input:focus { border-color: rgba(34, 211, 238, 0.55); box-shadow: 0 0 0 3px rgba(34, 211, 238, 0.1); }
+.qx-market-list {
+  display: flex; flex-direction: column; gap: 5px; max-height: 404px; overflow-y: auto;
+  padding-right: 3px; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.2) transparent;
+}
+.qx-market-list::-webkit-scrollbar { width: 6px; }
+.qx-market-list::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.16); border-radius: 99px; }
+.qx-mkt {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto 16px; align-items: center; gap: 8px;
+  width: 100%; padding: 8px 10px; text-align: left; cursor: pointer; border-radius: 10px;
+  border: 1px solid rgba(148, 163, 184, 0.14); background: rgba(255, 255, 255, 0.025);
+  color: var(--text); font-family: inherit; transition: border-color 0.14s, background 0.14s;
+}
+.qx-mkt:hover { border-color: rgba(34, 211, 238, 0.45); background: rgba(34, 211, 238, 0.07); }
+.qx-mkt.active { border-color: rgba(34, 211, 238, 0.6); background: rgba(34, 211, 238, 0.12); box-shadow: inset 0 0 0 1px rgba(34, 211, 238, 0.15); }
+.qx-mkt-main { display: flex; flex-direction: column; min-width: 0; gap: 1px; }
+.qx-mkt-name { font-size: 12px; font-weight: 700; color: #f1f5f9; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.qx-mkt-code { font-family: var(--font-mono); font-size: 9px; color: var(--text-faint); letter-spacing: 0.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.qx-mkt-pay {
+  font-family: var(--font-mono); font-size: 11px; font-weight: 700; color: var(--emerald-hi);
+  background: rgba(16, 185, 129, 0.1); border: 1px solid rgba(16, 185, 129, 0.3);
+  border-radius: 999px; padding: 2px 7px; font-variant-numeric: tabular-nums;
+}
+.qx-mkt-pick { font-size: 11px; color: #67e8f9; text-align: center; }
+.qx-mkt.is-off { opacity: 0.56; border-style: dashed; }
+.qx-mkt.is-off .qx-mkt-pay { color: var(--text-dim); background: rgba(148, 163, 184, 0.08); border-color: rgba(148, 163, 184, 0.22); }
+.qx-mkt.is-off:hover { opacity: 0.8; border-color: rgba(245, 158, 11, 0.45); background: rgba(245, 158, 11, 0.06); }
+.qx-mkt.is-off.active { opacity: 0.9; border-style: solid; border-color: rgba(245, 158, 11, 0.6); background: rgba(245, 158, 11, 0.09); box-shadow: inset 0 0 0 1px rgba(245, 158, 11, 0.14); }
+.qx-mkt-empty { padding: 18px 8px; text-align: center; font-size: 11.5px; color: var(--text-dim); }
+.qx-selected-box {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 40px; padding: 8px 12px;
+  border-radius: var(--radius-sm); border: 1px solid var(--glass-border); background: rgba(34, 211, 238, 0.055);
+}
+.qx-selected-box b { font-size: 12px; font-weight: 700; color: #e0f2fe; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.qx-selected-box code { font-family: var(--font-mono); font-size: 9.5px; color: #67e8f9; white-space: nowrap; }
+@media (max-width: 1020px) {
+  .qx-desk { grid-template-columns: 1fr; }
+  .qx-market-list { max-height: 280px; }
 }
