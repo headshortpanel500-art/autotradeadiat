@@ -14,6 +14,7 @@
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
+const http = require('http');
 const { FbCallAgent } = require('../lib/fbcall');
 const Voice = require('../lib/voice');
 const { buildCallReplyPrompt } = require('../lib/social');
@@ -134,6 +135,26 @@ async function reply(history, text, senderName) {
 function tts(text) {
   const ks = keys();
   return Voice.synthesizeSpeech(text, { geminiKey: ks[0] || '', apiRoot: API_ROOT, timeoutMs: 12000 });
+}
+
+// PaaS hosts (Render/Coalbyte-style) expect a port; expose a tiny health endpoint when PORT is set.
+if (process.env.PORT) {
+  const healthPort = Number(process.env.PORT) || 4210;
+  try {
+    http.createServer((req, res) => {
+      const cur = agent;
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({
+        ok: true,
+        worker: 'fbcall',
+        running: !!(cur && cur.running),
+        inCall: !!(cur && cur.inCall),
+        callsAnswered: cur ? Number(cur.callsAnswered) || 0 : 0,
+        lastError: cur ? String(cur.lastError || '') : '',
+        heartbeatAt: Date.now()
+      }));
+    }).listen(healthPort, () => log('Health server on port ' + healthPort));
+  } catch (e) { log('Health server failed: ' + (e && e.message || e)); }
 }
 
 let agent = null;
