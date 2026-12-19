@@ -226,7 +226,7 @@
             <div class="soc-card-title">Facebook Messenger connection</div>
             <span id="fbStatusPill" class="soc-pill mut">idle</span>
           </div>
-          <div class="soc-card-sub">Logged-in Facebook cookie diye Messenger DM watch kore. Notun message ele AI Adiat reply debe. Cookie shudhu server e save thake.</div>
+          <div class="soc-card-sub">Logged-in Facebook cookie diye Messenger DM watch kore. Notun message ele AI Adiat reply debe. Cookie shudhu server e save thake. Messenger call AI ON korle Chrome e Messenger web load kore AI phone tule kotha bolbe (Chrome PC/VPS e lagbe).</div>
           <div class="soc-mode-row">
             <button id="fbAiToggle" type="button" class="soc-mode-btn off" aria-pressed="false">AI MODE: OFF</button>
             <span class="soc-mode-hint">On korle AI nije reply dibe · Off korle chup thakbe</span>
@@ -234,6 +234,8 @@
           <div class="soc-kv">
             <div class="k">Account</div><div class="v" id="fbUid">—</div>
             <div class="k">Saved cookies</div><div class="v" id="fbCookieCount">0</div>
+            <div class="k">Call AI</div><div class="v" id="fbCallState">—</div>
+            <div class="k">Calls answered</div><div class="v" id="fbCallCount">0</div>
             <div class="k">Last event</div><div class="v" id="fbLastEvent">—</div>
             <div class="k">Last error</div><div class="v" id="fbError">—</div>
           </div>
@@ -298,6 +300,7 @@
           </div>
           <label class="soc-check"><input type="checkbox" id="cfgAutoReply"><span>Master auto-reply ON <small>Off korle kono message er reply jabe na</small></span></label>
           <label class="soc-check"><input type="checkbox" id="cfgPlatformEnabled"><span id="cfgPlatformLabel">Platform listener ON</span></label>
+          <label class="soc-check" id="fbCallAiRow"><input type="checkbox" id="cfgFbCallAi"><span>Facebook call AI ON <small>Messenger voice call e Chrome load kore AI phone tule kotha bolbe — PC/VPS e Chrome lagbe, Render free te cholbe na</small></span></label>
           <label class="soc-check" id="waCallAiRow"><input type="checkbox" id="cfgWaCallAi"><span>WhatsApp call AI ON <small>1:1 voice call ele AI phone tule kotha bolbe — Gemini key lagbe</small></span></label>
           <div class="soc-fields">
             <label class="field">

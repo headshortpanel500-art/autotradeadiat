@@ -134,6 +134,7 @@
     syncAiMode(!!cfg.autoReply);
     $('cfgPlatformEnabled').checked = MODE === 'facebook' ? !!cfg.fbEnabled : !!cfg.waEnabled;
     if ($('cfgWaCallAi')) $('cfgWaCallAi').checked = cfg.waCallAi !== false;
+    if ($('cfgFbCallAi')) $('cfgFbCallAi').checked = cfg.fbCallAi === true;
     $('cfgOwner').value = cfg.ownerName || 'Adiat';
     $('cfgBot').value = cfg.botName || 'AI Adiat';
     $('cfgCooldown').value = Number(cfg.cooldownMin) || 0;
@@ -202,6 +203,24 @@
     const fbErr = $('fbError');
     fbErr.textContent = fb.lastError || '—';
     fbErr.className = 'v' + (fb.lastError ? ' err' : '');
+    const fbCallState = $('fbCallState');
+    if (fbCallState) {
+      if (fb.callActive) {
+        fbCallState.textContent = 'On call · Messenger · ' + (Number(fb.callTurns) || 0) + ' turns';
+      } else if (cfg.fbCallAi !== true) {
+        fbCallState.textContent = 'Off — call AI toggle bondho';
+      } else if (fb.callEngine) {
+        fbCallState.textContent = 'Ready — Messenger call ele AI phone tule kotha bolbe';
+      } else if (fb.callLastError) {
+        fbCallState.textContent = 'Not running — ' + fb.callLastError.slice(0, 60);
+      } else {
+        fbCallState.textContent = 'Starting…';
+      }
+      const fbCallCount = $('fbCallCount');
+      if (fbCallCount) {
+        fbCallCount.textContent = String(Number(fb.callsAnswered) || 0) + (fb.callLastError ? ' · err: ' + fb.callLastError.slice(0, 50) : '');
+      }
+    }
 
     // WhatsApp card
     pill($('waStatusPill'), WA_LABEL[wa.status] || wa.status || 'idle', waPillClass(wa.status));
@@ -398,8 +417,10 @@
       cooldownMin: Number($('cfgCooldown').value),
       replyNote: $('cfgNote').value.trim()
     };
-    if (MODE === 'facebook') body.fbEnabled = $('cfgPlatformEnabled').checked;
-    else {
+    if (MODE === 'facebook') {
+      body.fbEnabled = $('cfgPlatformEnabled').checked;
+      if ($('cfgFbCallAi')) body.fbCallAi = $('cfgFbCallAi').checked;
+    } else {
       body.waEnabled = $('cfgPlatformEnabled').checked;
       if ($('cfgWaCallAi')) body.waCallAi = $('cfgWaCallAi').checked;
     }
@@ -466,6 +487,7 @@
     $('brandSub').textContent = 'Social auto-reply · WhatsApp';
     $('loginTitle').textContent = 'WhatsApp Auto-Reply';
     $('cfgPlatformLabel').textContent = 'WhatsApp listener ON (QR session)';
+    if ($('fbCallAiRow')) $('fbCallAiRow').classList.add('hidden');
     $('feedTag').textContent = 'whatsapp';
     $('fbCard').classList.add('hidden');
     $('waCard').classList.remove('hidden');
