@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Adiat Wingo Trading Zone">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#11131a"/>
+      <stop offset="0.55" stop-color="#040406"/>
+      <stop offset="1" stop-color="#0b0e14"/>
+    </linearGradient>
+    <linearGradient id="silver" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="0.55" stop-color="#e2e8f0"/>
+      <stop offset="1" stop-color="#94a3b8"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" fill="#040406"/>
+  <rect x="28" y="28" width="456" height="456" rx="118" fill="url(#bg)" stroke="#ffffff" stroke-opacity="0.14" stroke-width="2"/>
+  <circle cx="256" cy="256" r="150" fill="none" stroke="#34d399" stroke-opacity="0.22" stroke-width="2"/>
+  <circle cx="256" cy="256" r="186" fill="none" stroke="#ffffff" stroke-opacity="0.06" stroke-width="1"/>
+  <text x="256" y="292" font-family="Arial, Helvetica, sans-serif" font-size="176" font-weight="800" fill="url(#silver)" text-anchor="middle" letter-spacing="2">AA</text>
+  <text x="256" y="370" font-family="Arial, Helvetica, sans-serif" font-size="30" font-weight="700" fill="#34d399" text-anchor="middle" letter-spacing="12">WINGO</text>
+</svg>
