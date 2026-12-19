@@ -760,27 +760,13 @@ const server = http.createServer((req, res) => {
 
 // Gemini Live API: browser mic PCM16 16k <-> this server proxy <-> Gemini BidiGenerateContent.
 // The Gemini key never reaches the browser; browser authenticates with its normal app token.
-const LIVE_MODEL = process.env.GEMINI_LIVE_MODEL || 'gemini-3.8-live';
-const LIVE_MODEL_FALLBACKS = ['gemini-3.8-live', 'gemini-live-2.5-flash-native-audio'];
+const LIVE_MODEL = process.env.GEMINI_LIVE_MODEL || 'gemini-3.1-flash-live-preview';
 const LIVE_VOICE = process.env.GEMINI_LIVE_VOICE || 'Kore';
-const LIVE_LANG = process.env.GEMINI_LIVE_LANG || 'bn-BD';
 const LIVE_WS_BASE = process.env.GEMINI_LIVE_WS_BASE || 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent';
 
 function liveModelName(name) {
   const m = String(name || LIVE_MODEL).trim();
   return m.startsWith('models/') ? m : 'models/' + m;
-}
-
-function liveModelCandidates(requested) {
-  const list = [];
-  const add = name => {
-    const full = liveModelName(String(name || '').trim());
-    if (full && full !== 'models/' && !list.includes(full)) list.push(full);
-  };
-  if (requested) add(requested);
-  add(LIVE_MODEL);
-  for (const m of LIVE_MODEL_FALLBACKS) add(m);
-  return list;
 }
 
 function buildLiveContext(eng) {
@@ -1250,10 +1236,8 @@ async function runLiveTool(eng, name, args) {
 
 function buildLiveInstruction(eng) {
   return [
-    'RESPOND IN LANGUAGE bn-BD. YOU MUST RESPOND UNMISTAKABLY IN BENGALI (বাংলা).',
     'You are "Adiat AI", the single live voice trading operator inside Adiat Wingo Trading Zone. You have full control of the user\'s live account and execute commands immediately through your tools.',
-    'Speak ONLY in full natural native Bangladeshi Bangla (ঢাকাই টান, স্বাভাবিক উচ্চারণ) — like a real Bangla-speaking human assistant, never robotic, never English-accented Bangla. Understand Bangla, Banglish and English, but always reply in natural Bangla — never Banglish or English.',
-    'Keep EVERY reply very short and clear: one or two short sentences, about 10-20 words maximum, like a quick phone call. Never give long explanations, lists, big paragraphs, repeated details or filler. Never end with "আর কিছু জানতে চাও?", "কিছু লাগবে?", "আর কোনো প্রশ্ন?" or any follow-up question. Never ask permission before executing.',
+    'Speak ONLY in full natural conversational Bangla (Bengali). Understand Bangla, Banglish and English, but always reply in natural Bangla — never Banglish or English. Keep replies short, warm, human and direct: usually 1-2 sentences after an action. Never end with "আর কিছু জানতে চাও?", "কিছু লাগবে?", "আর কোনো প্রশ্ন?" or any follow-up question. Never ask permission before executing.',
     'Execute every clear instruction immediately with a tool. Never claim you cannot control the account and never ask the user to confirm first — the tools act on the live account right now.',
     'Tools:',
     '- place_trade: use this for EVERY trade request — "ei ta trade nao", "eita trade nao", "small a trade nao", "big te 20 taka dao", "red e nao", "green e lagao", "next a eita trade niba", "market dekho 70% ashar somvobota na hole trade niba", "ei side e trade dao". It runs the Gemini market analyst on the recent draws FIRST, then takes ONE direct single-round trade only if the analyst\'s honest chance reaches the threshold; it NEVER starts the persistent auto-trading bot. Pass "side" ONLY when the user explicitly named that side (big/small/red/green). For "eita/ei ta/eta" use the side just discussed in this conversation; if not clear, call get_trading_status and use suggestedSide, or omit side so the analyst picks the best side. Pass "amount" if the user named a stake. Pass "minChance" ONLY when the user named a minimum percentage (e.g. "70% ashar somvobota na hole trade niba" -> minChance 70) — otherwise omit it and the analyst uses a 60% minimum.',
@@ -1296,9 +1280,7 @@ function setupLiveSocket(ws, eng, url) {
     try { ws.send(JSON.stringify({ type: 'error', msg: 'Gemini API key missing — paste a key in AI trade first.' })); ws.close(4001, 'missing key'); } catch (e) { /* ignore */ }
     return;
   }
-  const models = liveModelCandidates(url.searchParams.get('model') || '');
-  let modelIdx = 0;
-  let model = models[0];
+  const model = liveModelName(url.searchParams.get('model') || LIVE_MODEL);
   const voice = String(url.searchParams.get('voice') || LIVE_VOICE || 'Kore').slice(0, 32);
   let upstream = null;
   let upstreamReady = false;
@@ -1308,18 +1290,6 @@ function setupLiveSocket(ws, eng, url) {
   let hadReady = false;
   let lastErr = '';
   const sendBrowser = obj => { try { if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(obj)); } catch (e) { /* ignore */ } };
-  const rotateModel = () => {
-    if (modelIdx + 1 >= models.length) {
-      modelIdx = 0;
-      model = models[0];
-      return false;
-    }
-    modelIdx++;
-    model = models[modelIdx];
-    retryMs = 300;
-    console.log('[live] switching model -> ' + model);
-    return true;
-  };
   const dropUpstream = () => {
     const u = upstream;
     upstream = null;
@@ -1331,7 +1301,7 @@ function setupLiveSocket(ws, eng, url) {
     if (clientClosed || retryTimer) return;
     const delay = retryMs;
     retryMs = Math.min(Math.round(retryMs * 1.7), 5000);
-    sendBrowser({ type: 'status', state: 'reconnecting', msg: 'Live session refresh hocche…' });
+    sendBrowser({ type: 'status', state: 'reconnecting', msg: 'Gemini Live reconnecting…' + (lastErr ? ' (' + lastErr.slice(0, 120) + ')' : '') });
     retryTimer = setTimeout(() => { retryTimer = null; connectUpstream(); }, delay);
   };
 
@@ -1355,27 +1325,22 @@ function setupLiveSocket(ws, eng, url) {
     try {
       u = new WebSocket(LIVE_WS_BASE + '?key=' + encodeURIComponent(key));
     } catch (e) {
-      sendBrowser({ type: 'status', state: 'reconnecting', msg: 'Live session refresh hocche…' });
+      sendBrowser({ type: 'status', state: 'reconnecting', msg: 'Gemini Live connect failed, retrying…' });
       scheduleReconnect();
       return;
     }
     upstream = u;
     upstreamReady = false;
-    sendBrowser({ type: 'status', state: hadReady ? 'reconnecting' : 'connecting', model, msg: hadReady ? 'Live session refresh hocche…' : 'Connecting AI Voice…' });
+    sendBrowser({ type: 'status', state: hadReady ? 'reconnecting' : 'connecting', model, msg: hadReady ? 'Gemini Live refreshing…' : 'Connecting to Gemini Live…' });
 
     u.on('open', () => {
       if (clientClosed || upstream !== u) { try { u.close(); } catch (e) { /* ignore */ } return; }
-      // 3.x native-audio models accept speechConfig.languageCode (bn-BD) to force a
-      // native Bangladeshi Bangla accent/voice — without it prebuilt voices default to en-US.
-      // Legacy 2.5 native-audio auto-detects language and rejects languageCode.
-      const speechConfig = { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } };
-      if (!/^models\/gemini-live-2\.5/.test(model)) speechConfig.languageCode = LIVE_LANG;
       const setup = {
         setup: {
           model,
           generationConfig: {
             responseModalities: ['AUDIO'],
-            speechConfig
+            speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } }
           },
           systemInstruction: { parts: [{ text: buildLiveInstruction(eng) }] },
           tools: LIVE_TOOLS,
@@ -1385,7 +1350,7 @@ function setupLiveSocket(ws, eng, url) {
       };
       try {
         u.send(JSON.stringify(setup));
-        sendBrowser({ type: 'status', state: 'setup', model, msg: 'AI Voice handshake…' });
+        sendBrowser({ type: 'status', state: 'setup', model, msg: 'Gemini Live handshake…' });
       } catch (e) {
         try { u.close(); } catch (x) { /* ignore */ }
       }
@@ -1425,18 +1390,11 @@ function setupLiveSocket(ws, eng, url) {
 
     u.on('close', (code, reasonBuf) => {
       if (upstream !== u) return;
-      const wasReady = upstreamReady;
       upstream = null;
       upstreamReady = false;
       if (clientClosed) return;
       const reason = reasonBuf ? String(reasonBuf).slice(0, 160) : '';
-      console.log('[live] upstream closed model=' + model + ' code=' + code + (reason ? ' reason=' + reason : ''));
-      if (!wasReady && rotateModel()) {
-        if (retryTimer) { clearTimeout(retryTimer); retryTimer = null; }
-        sendBrowser({ type: 'status', state: 'reconnecting', msg: 'Live session refresh hocche…' });
-        retryTimer = setTimeout(() => { retryTimer = null; connectUpstream(); }, 300);
-        return;
-      }
+      console.log('[live] upstream closed code=' + code + (reason ? ' reason=' + reason : '') + ' · will reconnect');
       scheduleReconnect();
     });
   }
@@ -1459,7 +1417,7 @@ function setupLiveSocket(ws, eng, url) {
       const text = String(j.text).trim().slice(0, 2000);
       if (!text) return;
       if (!upstream || upstream.readyState !== WebSocket.OPEN || !upstreamReady) {
-        sendBrowser({ type: 'status', state: 'wait', msg: 'AI Voice ready hocche, ektu pore pathao.' });
+        sendBrowser({ type: 'status', state: 'wait', msg: 'Gemini Live reconnect hocche, ektu pore pathao.' });
         return;
       }
       try { upstream.send(JSON.stringify({ clientContent: { turns: [{ role: 'user', parts: [{ text }] }], turnComplete: true } })); } catch (e) { /* ignore */ }

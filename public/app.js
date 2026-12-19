@@ -137,8 +137,8 @@
     if (msg.type === 'pong') return;
     if (msg.type === 'status') {
       const st = String(msg.state || '');
+      if (msg.msg) setLiveStatus(msg.msg);
       if (st === 'reconnecting' || st === 'connecting' || st === 'setup') {
-        setLiveStatus(st === 'setup' ? 'AI Voice handshake…' : (st === 'reconnecting' ? 'Live session refresh hocche…' : 'Connecting AI Voice…'));
         if (st === 'reconnecting') {
           stopLivePlayback(obj);
           obj.ready = false;
@@ -147,8 +147,7 @@
         }
         return;
       }
-      if (msg.msg) setLiveStatus(msg.msg);
-      if (msg.msg && st !== 'ready') ltLog(String(msg.msg).slice(0, 160), 'status');
+      if (msg.msg && st !== 'ready') ltLog(msg.msg, 'status');
       return;
     }
     if (msg.type === 'error') {
@@ -160,10 +159,10 @@
     }
     if (msg.setupComplete) {
       obj.ready = true;
-      setLiveStatus('Live · natural Bangla te kotha bolo');
+      setLiveStatus('Live · Bangla te kotha bolo');
       if (!obj.everReady) {
         obj.everReady = true;
-        ltLog('AI Voice ready — ekhon natural Bangla te kotha bolo.', 'status');
+        ltLog('Live Talk ready — ekhon Bangla te kotha bolo.', 'status');
       }
       return;
     }
@@ -284,7 +283,7 @@
     try {
       ws = new WebSocket(proto + location.host + '/api/live/voice?token=' + encodeURIComponent(tok));
     } catch (e) {
-      setLiveStatus('Live session refresh hocche…');
+      setLiveStatus('Reconnecting live voice…');
       scheduleLiveReconnect();
       return;
     }
@@ -296,7 +295,7 @@
     live = obj;
     const btn = $('liveTalkBtn');
     if (btn) { btn.textContent = 'Stop Voice'; btn.classList.add('on'); }
-    setLiveStatus('Connecting AI Voice…');
+    setLiveStatus('Connecting to Gemini Live…');
     ws.onopen = async () => {
       if (live !== obj) return;
       liveRetryMs = 500;
@@ -316,14 +315,14 @@
       }
     };
     ws.onmessage = ev => { if (live === obj) handleLiveMessage(obj, ev.data); };
-    ws.onerror = () => { if (live === obj) setLiveStatus('Live session refresh hocche…'); };
+    ws.onerror = () => { if (live === obj) setLiveStatus('Connection error · auto reconnect hocche…'); };
     ws.onclose = ev => {
       if (live !== obj) return;
       teardownLiveResources(obj);
       live = null;
       if (liveWanted) {
-        setLiveStatus('Live session refresh hocche…');
-        if (obj.everReady) ltLog('AI Voice refresh hocche…', 'status');
+        setLiveStatus('Reconnecting live voice…');
+        if (obj.everReady) ltLog('Live voice reconnect hocche…', 'status');
         scheduleLiveReconnect();
       } else {
         if (livePlayCtx) { try { livePlayCtx.close(); } catch (e) { /* ignore */ } livePlayCtx = null; }
