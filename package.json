@@ -11,10 +11,14 @@
     "node": ">=20"
   },
   "dependencies": {
+    "@andresaya/edge-tts": "^1.9.2",
     "baileys": "^7.2.4",
+    "baileys-voip": "^0.1.2",
     "fca-nx": "^7.7.0",
     "impers": "^0.1.6",
     "mongodb": "^6.10.0",
+    "mpg123-decoder": "^1.0.3",
+    "node-datachannel": "^0.33.7",
     "node-tls-client": "^2.2.1",
     "puppeteer-core": "^26.3.0",
     "qrcode": "^1.5.4",

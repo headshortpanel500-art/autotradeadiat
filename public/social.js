@@ -133,6 +133,7 @@
     $('cfgAutoReply').checked = !!cfg.autoReply;
     syncAiMode(!!cfg.autoReply);
     $('cfgPlatformEnabled').checked = MODE === 'facebook' ? !!cfg.fbEnabled : !!cfg.waEnabled;
+    if ($('cfgWaCallAi')) $('cfgWaCallAi').checked = cfg.waCallAi !== false;
     $('cfgOwner').value = cfg.ownerName || 'Adiat';
     $('cfgBot').value = cfg.botName || 'AI Adiat';
     $('cfgCooldown').value = Number(cfg.cooldownMin) || 0;
@@ -209,6 +210,24 @@
     const waErr = $('waError');
     waErr.textContent = wa.lastError || '—';
     waErr.className = 'v' + (wa.lastError ? ' err' : '');
+    const callState = $('waCallState');
+    if (callState) {
+      if (wa.callActive) {
+        callState.textContent = 'On call · ' + (wa.callFrom || 'caller') + ' · ' + (Number(wa.callTurns) || 0) + ' turns';
+      } else if (cfg.waCallAi === false) {
+        callState.textContent = 'Off — call AI toggle bondho';
+      } else if (wa.callEngine) {
+        callState.textContent = 'Ready — 1:1 voice call ele AI phone tule kotha bolbe';
+      } else if (wa.connected) {
+        callState.textContent = 'Starting…';
+      } else {
+        callState.textContent = 'WhatsApp connect hole ready hobe';
+      }
+      const callCount = $('waCallCount');
+      if (callCount) {
+        callCount.textContent = String(Number(wa.callsAnswered) || 0) + (wa.callLastError ? ' · err: ' + wa.callLastError.slice(0, 50) : '');
+      }
+    }
 
     // QR panel
     const qrImg = $('waQrImg');
@@ -380,7 +399,10 @@
       replyNote: $('cfgNote').value.trim()
     };
     if (MODE === 'facebook') body.fbEnabled = $('cfgPlatformEnabled').checked;
-    else body.waEnabled = $('cfgPlatformEnabled').checked;
+    else {
+      body.waEnabled = $('cfgPlatformEnabled').checked;
+      if ($('cfgWaCallAi')) body.waCallAi = $('cfgWaCallAi').checked;
+    }
     const r = await api('/api/social/config', body);
     if (r.json && r.json.ok) {
       last = r.json;
@@ -449,6 +471,7 @@
     $('waCard').classList.remove('hidden');
   } else {
     $('cfgPlatformLabel').textContent = 'Facebook listener ON (Messenger MQTT)';
+    if ($('waCallAiRow')) $('waCallAiRow').classList.add('hidden');
   }
   $('tabFb').classList.toggle('active', MODE === 'facebook');
   $('tabWa').classList.toggle('active', MODE === 'whatsapp');

@@ -255,9 +255,11 @@
             <div class="soc-card-title">WhatsApp connection</div>
             <span id="waStatusPill" class="soc-pill mut">idle</span>
           </div>
-          <div class="soc-card-sub">QR scan kore WhatsApp link korle 1:1 personal message e AI Adiat reply debe. Session auth MongoDB te save thake, tai deploy/restart pore re-scan chara reconnect hoy.</div>
+          <div class="soc-card-sub">QR scan kore WhatsApp link korle 1:1 personal message e AI Adiat reply debe. Session auth MongoDB te save thake, tai deploy/restart pore re-scan chara reconnect hoy. Keu voice call dileo AI phone tule Bangla/English e kotha bolbe (pure Node, browser lagbe na).</div>
           <div class="soc-kv">
             <div class="k">Linked number</div><div class="v" id="waMe">—</div>
+            <div class="k">Call AI</div><div class="v" id="waCallState">—</div>
+            <div class="k">Calls answered</div><div class="v" id="waCallCount">0</div>
             <div class="k">Last event</div><div class="v" id="waLastEvent">—</div>
             <div class="k">Last error</div><div class="v" id="waError">—</div>
           </div>
@@ -296,6 +298,7 @@
           </div>
           <label class="soc-check"><input type="checkbox" id="cfgAutoReply"><span>Master auto-reply ON <small>Off korle kono message er reply jabe na</small></span></label>
           <label class="soc-check"><input type="checkbox" id="cfgPlatformEnabled"><span id="cfgPlatformLabel">Platform listener ON</span></label>
+          <label class="soc-check" id="waCallAiRow"><input type="checkbox" id="cfgWaCallAi"><span>WhatsApp call AI ON <small>1:1 voice call ele AI phone tule kotha bolbe — Gemini key lagbe</small></span></label>
           <div class="soc-fields">
             <label class="field">
               <span class="field-label">Owner name</span>
