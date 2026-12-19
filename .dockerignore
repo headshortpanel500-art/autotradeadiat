@@ -1,0 +1,12 @@
+# language: gitignore, file: .dockerignore — keep local state/secrets out of Docker build context,
+# but keep the tracked Facebook seed cookies for deploy.
+node_modules
+.git
+.cache
+.fca-nx
+data/**
+!data/social/
+data/social/**
+!data/social/facebook.cookies.json
+*.log
+.env
