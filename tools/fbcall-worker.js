@@ -9,6 +9,7 @@
 //   FBCALL_COOKIES                path to cookies JSON (default data/social/facebook.cookies.json)
 //   FBCALL_HEADLESS=1             headless Chrome (default: visible Chrome — audio device reliable)
 //   FBCALL_PROFILE                Chrome user-data dir (default tmp/adiat-fbcall-worker-chrome)
+//   FBCALL_ALLOW_DUPLICATE_SESSION=1  required ack: Render FB listener bondho ache (ek account e ek session)
 'use strict';
 
 const fs = require('fs');
@@ -177,6 +178,12 @@ function scheduleRestart(why) {
 }
 
 async function startAgent() {
+  // Account safety: never drive the same Facebook account from the Render listener + this worker at once.
+  if (String(process.env.FBCALL_ALLOW_DUPLICATE_SESSION || '') !== '1') {
+    log('SAFETY: ei worker ar Render-er FB listener ek shathe same account e cholle Facebook duplicate-session dhore logout/checkpoint dite pare.');
+    log('Render e Facebook listener bondho rekhe, sudhu worker cholate chaile: FBCALL_ALLOW_DUPLICATE_SESSION=1 diye chalao.');
+    process.exit(1);
+  }
   if (!keys().length) {
     log('GEMINI_API_KEY nei — PC-te GEMINI_API_KEY set kore abar chalao');
     process.exit(1);
