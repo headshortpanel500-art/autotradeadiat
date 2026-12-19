@@ -138,9 +138,15 @@ function tts(text) {
 
 let agent = null;
 let restartTimer = null;
+let heartbeatTimer = null;
+
+function stopHeartbeat() {
+  if (heartbeatTimer) { clearInterval(heartbeatTimer); heartbeatTimer = null; }
+}
 
 function scheduleRestart(why) {
   if (restartTimer) return;
+  stopHeartbeat();
   agent = null;
   restartTimer = setTimeout(() => {
     restartTimer = null;
@@ -177,8 +183,20 @@ async function startAgent() {
   a.on('call-error', msg => log('CALL ERROR: ' + msg));
   a.on('down', msg => scheduleRestart(msg || 'browser closed'));
   await a.start();
+  const uid = String((cookies.find(c => c.name === 'c_user') || {}).value || '');
   log('Facebook call AI worker ready (Chrome: ' + a.chromePath + ', ' + (HEADLESS ? 'headless' : 'visible') + ')');
+  log('Account uid: ' + uid + ' — ei Facebook account e Messenger call dilei worker dhorbe');
   log('Cookies: ' + COOKIE_FILE + ' · Messenger incoming call er jonno wait korchi');
+  stopHeartbeat();
+  heartbeatTimer = setInterval(() => {
+    const cur = agent;
+    if (!cur || !cur.running) return;
+    const s = (typeof cur.getStatus === 'function' ? cur.getStatus() : {});
+    log('heartbeat · running=' + !!s.running + ' inCall=' + !!s.inCall + ' url=' + String(s.pageUrl || '').slice(0, 60) + ' pcs=' + (s.pageState ? s.pageState.pcs : 0) + ' audioFrames=' + (s.pageState ? s.pageState.audioFrames : 0) + (s.lastError ? ' error=' + s.lastError : ''));
+    if (String(process.env.FBCALL_DEBUG || '') === '1' && s.debug && Array.isArray(s.debug.els)) {
+      log('debug buttons: ' + JSON.stringify(s.debug.els.slice(0, 18).map(e => (e.aria || e.title || e.testid || e.text || e.tag).slice(0, 30))));
+    }
+  if (heartbeatTimer.unref) heartbeatTimer.unref();
 }
 
 process.on('SIGINT', async () => {
