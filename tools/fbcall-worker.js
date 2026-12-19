@@ -196,6 +196,7 @@ async function startAgent() {
     if (String(process.env.FBCALL_DEBUG || '') === '1' && s.debug && Array.isArray(s.debug.els)) {
       log('debug buttons: ' + JSON.stringify(s.debug.els.slice(0, 18).map(e => (e.aria || e.title || e.testid || e.text || e.tag).slice(0, 30))));
     }
+  }, 20000);
   if (heartbeatTimer.unref) heartbeatTimer.unref();
 }
 
