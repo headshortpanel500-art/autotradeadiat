@@ -24,7 +24,7 @@ const social = new SocialManager();
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 function acctKey(site, phone) {
-  return (site === 'dkwin' ? 'dkwin' : (site === 'bgd88' ? 'bgd88' : (site === 'quotex' ? 'quotex' : 'ar'))) + ':' + String(phone || '');
+  return (site === 'dkwin' ? 'dkwin' : (site === 'amarclub' ? 'amarclub' : (site === 'bgd88' ? 'bgd88' : (site === 'quotex' ? 'quotex' : 'ar')))) + ':' + String(phone || '');
 }
 
 // Quotex email/password verification using a throwaway HTTP client (never touches the live WS engine).
@@ -311,7 +311,7 @@ async function route(req, res) {
     const qxCookieRaw = rawQxCk === undefined || rawQxCk === null ? '' : (typeof rawQxCk === 'string' ? rawQxCk.trim() : JSON.stringify(rawQxCk));
     const rawQxS = body.qxSession;
     const qxSessionObj = rawQxS && typeof rawQxS === 'object' && !Array.isArray(rawQxS) ? rawQxS : null;
-    const site = body.site === 'dkwin' ? 'dkwin' : (body.site === 'bgd88' ? 'bgd88' : (body.site === 'quotex' ? 'quotex' : 'ar'));
+    const site = body.site === 'dkwin' ? 'dkwin' : (body.site === 'amarclub' ? 'amarclub' : (body.site === 'bgd88' ? 'bgd88' : (body.site === 'quotex' ? 'quotex' : 'ar')));
     // BGD88 signs in with a username (e.g. adiatx); Quotex signs in with an email address
     let phoneNorm = site === 'bgd88' ? rawPhone : (site === 'quotex' ? rawPhone.toLowerCase() : normalizePhone(rawPhone));
     const ip = clientIp(req);

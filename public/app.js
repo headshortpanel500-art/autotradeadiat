@@ -386,8 +386,9 @@
     const val = picked ? picked.value : 'ar';
     const qx = val === 'quotex';
     const bgd = val === 'bgd88';
-    $('loginIdLabel').textContent = bgd ? 'BGD88 Username' : 'Phone Number';
-    $('loginPhone').placeholder = bgd ? 'adiatx' : '';
+    const amr = val === 'amarclub';
+    $('loginIdLabel').textContent = bgd ? 'BGD88 Username' : (amr ? 'AmarClub Phone Number' : 'Phone Number');
+    $('loginPhone').placeholder = bgd ? 'adiatx' : (amr ? '01325198814 or 1325198814' : '');
     $('loginPhone').setAttribute('inputmode', 'text');
     $('loginPhoneWrap').classList.toggle('hidden', qx);
     $('loginPasswordWrap').classList.toggle('hidden', qx);
@@ -462,7 +463,7 @@
   }
   async function doLogin() {
     const picked = document.querySelector('input[name="loginSite"]:checked');
-    const site = (picked && picked.value === 'dkwin') ? 'dkwin' : (picked && picked.value === 'bgd88' ? 'bgd88' : (picked && picked.value === 'quotex' ? 'quotex' : 'ar'));
+    const site = (picked && picked.value === 'dkwin') ? 'dkwin' : (picked && picked.value === 'amarclub' ? 'amarclub' : (picked && picked.value === 'bgd88' ? 'bgd88' : (picked && picked.value === 'quotex' ? 'quotex' : 'ar')));
     $('loginError').textContent = '';
     const btn = $('loginBtn');
     if (site === 'quotex') {
@@ -496,7 +497,7 @@
       // BGD88 is Aviator-only — no WinGo market picker
       $('gamePick').classList.add('hidden');
     } else {
-      openGamePick(site, site === 'dkwin' ? 'dkwin' : 'ar', false);
+      openGamePick(site, site === 'dkwin' ? 'dkwin' : (site === 'amarclub' ? 'amarclub' : 'ar'), false);
     }
   }
 
@@ -521,28 +522,29 @@
     return !!(s.profile || s.status === 'running' || (s.session && s.session.id));
   }
   function siteLabel(site) {
-    return site === 'bgd88' ? 'BGD88' : (site === 'dkwin' ? 'DK Win' : (site === 'quotex' ? 'Quotex' : 'BDT Game'));
+    return site === 'bgd88' ? 'BGD88' : (site === 'dkwin' ? 'DK Win' : (site === 'amarclub' ? 'AmarClub' : (site === 'quotex' ? 'Quotex' : 'BDT Game')));
   }
   function snapSite(s) {
-    if (s && s.game && (s.game.site === 'dkwin' || s.game.site === 'bgd88' || s.game.site === 'quotex')) return s.game.site;
-    return (state && state.game && (state.game.site === 'dkwin' || state.game.site === 'bgd88' || state.game.site === 'quotex')) ? state.game.site : 'ar';
+    if (s && s.game && (s.game.site === 'dkwin' || s.game.site === 'amarclub' || s.game.site === 'bgd88' || s.game.site === 'quotex')) return s.game.site;
+    return (state && state.game && (state.game.site === 'dkwin' || state.game.site === 'amarclub' || state.game.site === 'bgd88' || state.game.site === 'quotex')) ? state.game.site : 'ar';
   }
   function snapMarket(s, fallbackSite) {
     const p = s && s.game && s.game.provider;
     if (p === 'tb902') return 'tb902';
     if (p === 'aviator') return 'aviator';
     if (p === 'quotex') return 'quotex';
-    const site = s ? snapSite(s) : (fallbackSite === 'dkwin' ? 'dkwin' : 'ar');
-    return site === 'dkwin' ? 'dkwin' : 'ar';
+    const site = s ? snapSite(s) : (fallbackSite === 'dkwin' ? 'dkwin' : (fallbackSite === 'amarclub' ? 'amarclub' : 'ar'));
+    return site === 'dkwin' ? 'dkwin' : (site === 'amarclub' ? 'amarclub' : 'ar');
   }
 
   function openGamePick(site, current, allowClose) {
-    site = site === 'dkwin' ? 'dkwin' : (site === 'bgd88' ? 'bgd88' : (site === 'quotex' ? 'quotex' : 'ar'));
+    site = site === 'dkwin' ? 'dkwin' : (site === 'amarclub' ? 'amarclub' : (site === 'bgd88' ? 'bgd88' : (site === 'quotex' ? 'quotex' : 'ar')));
     const dk = site === 'dkwin';
+    const amr = site === 'amarclub';
     const bgd = site === 'bgd88';
     const qx = site === 'quotex';
     gamePickSite = site;
-    gamePickActive = current === 'tb902' ? 'tb902' : (current === 'aviator' ? 'aviator' : (qx ? 'quotex' : (bgd ? 'aviator' : (dk ? 'dkwin' : 'ar'))));
+    gamePickActive = current === 'tb902' ? 'tb902' : (current === 'aviator' ? 'aviator' : (qx ? 'quotex' : (bgd ? 'aviator' : (amr ? 'amarclub' : (dk ? 'dkwin' : 'ar')))));
     gamePickCanClose = !!allowClose;
     const sfx = dk ? 'dk' : 'ar';
     const opts = qx ? [
@@ -550,9 +552,9 @@
     ] : (bgd ? [
       { provider: 'aviator', img: '/games/aviator-' + sfx + '.png', name: 'Aviator', site: 'BGD88 · Spribe', note: 'Smart Trade bot · low ≤2x / mid ≤3.5x / high ≤5x dynamic cashout · stake from ৳10', tag: 'BOT', off: false }
     ] : [
-      { provider: dk ? 'dkwin' : 'ar', img: '/games/wingo30s-' + sfx + '.png', name: 'WinGo 30s', site: dk ? 'DK Win' : 'BDT Game', note: 'Classic 30s round · site game wallet · AI + Live Market', tag: 'THIS SITE', off: false },
-      { provider: 'tb902', img: '/games/wingo902-' + sfx + '.png', name: 'WinGo Original 902', site: dk ? 'DK Win · Original' : 'BDT Game · Original', note: 'Green card · 30s · live WSS room · AI + Live Market', tag: 'ORIGINAL', off: false },
-      { provider: 'aviator', img: '/games/aviator-' + sfx + '.png', name: 'Aviator', site: dk ? 'DK Win · Spribe' : 'BDT Game · Spribe', note: 'Smart Trade bot · low ≤2x / mid ≤3.5x / high ≤5x dynamic cashout · stake from ৳10', tag: 'BOT', off: false }
+      { provider: amr ? 'amarclub' : (dk ? 'dkwin' : 'ar'), img: '/games/wingo30s-' + sfx + '.png', name: 'WinGo 30s', site: amr ? 'AmarClub' : (dk ? 'DK Win' : 'BDT Game'), note: 'Classic 30s round · site game wallet · AI + Live Market', tag: 'THIS SITE', off: false },
+      { provider: 'tb902', img: '/games/wingo902-' + sfx + '.png', name: 'WinGo Original 902', site: amr ? 'AmarClub · Original' : (dk ? 'DK Win · Original' : 'BDT Game · Original'), note: 'Green card · 30s · live WSS room · AI + Live Market', tag: 'ORIGINAL', off: false },
+      { provider: 'aviator', img: '/games/aviator-' + sfx + '.png', name: 'Aviator', site: amr ? 'AmarClub · Spribe' : (dk ? 'DK Win · Spribe' : 'BDT Game · Spribe'), note: 'Smart Trade bot · low ≤2x / mid ≤3.5x / high ≤5x dynamic cashout · stake from ৳10', tag: 'BOT', off: false }
     ]);
     const wrap = $('gpOpts');
     wrap.innerHTML = opts.map(o => {
@@ -574,7 +576,8 @@
     if (!btn || btn.disabled) return;
     const provider = btn.dataset.provider;
     const dk = gamePickSite === 'dkwin';
-    const target = provider === 'tb902' ? 'tb902' : (provider === 'aviator' ? 'aviator' : (provider === 'quotex' ? 'quotex' : (dk ? 'dkwin' : 'ar')));
+    const amr = gamePickSite === 'amarclub';
+    const target = provider === 'tb902' ? 'tb902' : (provider === 'aviator' ? 'aviator' : (provider === 'quotex' ? 'quotex' : (amr ? 'amarclub' : (dk ? 'dkwin' : 'ar'))));
     if (target === gamePickActive) {
       $('gamePick').classList.add('hidden');
       return;
@@ -585,7 +588,7 @@
     if (r.json && r.json.ok !== false) {
       settingsDirty = false;
       gamePickActive = target;
-      $('cfgProvider').value = target === 'tb902' ? 'tb902' : (target === 'aviator' ? 'aviator' : (target === 'quotex' ? 'quotex' : 'ar'));
+      $('cfgProvider').value = target === 'tb902' ? 'tb902' : (target === 'aviator' ? 'aviator' : (target === 'quotex' ? 'quotex' : (target === 'amarclub' ? 'amarclub' : 'ar')));
       $('gamePick').classList.add('hidden');
     } else {
       $('gpOpts').querySelectorAll('button').forEach(b => { b.disabled = false; });
@@ -1013,7 +1016,7 @@
 
     // settings — don't overwrite while user is typing
     if (!settingsDirty) {
-      const pv = bgd ? 'aviator' : (isQx ? 'quotex' : (s.settings.provider === 'aviator' ? 'aviator' : (s.settings.provider === 'tb902' ? 'tb902' : 'ar')));
+      const pv = bgd ? 'aviator' : (isQx ? 'quotex' : (s.settings.provider === 'aviator' ? 'aviator' : (s.settings.provider === 'tb902' ? 'tb902' : ((s.settings.provider === 'amarclub' || siteNow === 'amarclub') ? 'amarclub' : 'ar'))));
       $('cfgProvider').value = pv;
       $('cfgAmount').value = s.settings.amount;
       $('cfgAvAmount').value = s.settings.avAmount != null ? s.settings.avAmount : 10;
@@ -1057,13 +1060,13 @@
     $('gameSub').textContent = isQx
       ? ('Quotex · ' + (qs.asset || 'EURUSD_otc') + ' · ' + (stratRaw === 'autopilot' ? 'AI Autopilot (market + expiry auto)' : qxExpNow) + ' · ' + (qs.demo !== false ? 'DEMO' : 'LIVE'))
       : (isAv ? ('Aviator · ' + siteLabel(g.site) + ' · Spribe')
-        : (gameShort + (g.provider === 'tb902' ? ' · Original' : (g.provider === 'dkwin' ? ' · DK Win' : ' · BDT Game'))));
-    $('walletSiteTag').textContent = isQx ? 'QUOTEX' : (g.site === 'bgd88' ? 'BGD88' : ((g.site === 'dkwin' || g.provider === 'dkwin') ? 'DK WIN' : 'HGNICE'));
+        : (gameShort + (g.provider === 'tb902' ? ' · Original' : (g.provider === 'dkwin' ? ' · DK Win' : (g.provider === 'amarclub' ? ' · AmarClub' : ' · BDT Game')))));
+    $('walletSiteTag').textContent = isQx ? 'QUOTEX' : (g.site === 'bgd88' ? 'BGD88' : ((g.site === 'dkwin' || g.provider === 'dkwin') ? 'DK WIN' : ((g.site === 'amarclub' || g.provider === 'amarclub') ? 'AMARCLUB' : 'HGNICE')));
     $('gameResultPill').textContent = isQx ? 'CALL / PUT' : gameShort;
     $('switchMarketBtn').textContent = 'Market: ' + (isQx ? 'Quotex' : (g.provider === 'tb902' ? 'WinGo 902' : (isAv ? 'Aviator' : 'WinGo 30s')));
     $('switchMarketBtn').classList.toggle('hidden', bgd || isQx);
     const conn = $('connPill');
-    if (g.provider === 'ar' || g.provider === 'dkwin') { conn.textContent = 'API'; conn.className = 'pill live'; }
+    if (g.provider === 'ar' || g.provider === 'dkwin' || g.provider === 'amarclub') { conn.textContent = 'API'; conn.className = 'pill live'; }
     else if (g.ready) { conn.textContent = 'LIVE'; conn.className = 'pill live'; }
     else if (g.connected) { conn.textContent = 'JOINING'; conn.className = 'pill warn'; }
     else { conn.textContent = 'OFFLINE'; conn.className = 'pill warn'; }
@@ -1756,7 +1759,7 @@
     const cur = s.current || {};
     const g = s.game || {};
     const tb = g.provider === 'tb902';
-    const siteTxt = g.provider === 'dkwin' ? 'DK Win' : 'BDT Game';
+    const siteTxt = g.provider === 'amarclub' ? 'AmarClub' : (g.provider === 'dkwin' ? 'DK Win' : 'BDT Game');
     $('lmSub').textContent = tb ? 'WinGo 902 · Original' : ('WinGo 30s · ' + siteTxt);
     renderLiveButtons();
     $('lmIssue').textContent = cur.issueNumber || '—';
