@@ -556,6 +556,10 @@
       { provider: 'tb902', img: '/games/wingo902-' + sfx + '.png', name: 'WinGo Original 902', site: amr ? 'AmarClub · Original' : (dk ? 'DK Win · Original' : 'BDT Game · Original'), note: 'Green card · 30s · live WSS room · AI + Live Market', tag: 'ORIGINAL', off: false },
       { provider: 'aviator', img: '/games/aviator-' + sfx + '.png', name: 'Aviator', site: amr ? 'AmarClub · Spribe' : (dk ? 'DK Win · Spribe' : 'BDT Game · Spribe'), note: 'Smart Trade bot · low ≤2x / mid ≤3.5x / high ≤5x dynamic cashout · stake from ৳10', tag: 'BOT', off: false }
     ]);
+    if (!qx && !bgd && !dk && !amr) {
+      // MotoRace early result is BDT Game only — read-only board, no trade
+      opts.push({ provider: 'motorace', img: '/games/wingo30s-ar.png', name: 'Moto Race', site: 'BDT Game · Early Result', note: 'Result countdown shesh howar 15–25s agei dekha jay · 1st–10th finishing order · kono bet nei', tag: 'EARLY', off: false });
+    }
     const wrap = $('gpOpts');
     wrap.innerHTML = opts.map(o => {
       const on = o.provider === gamePickActive;
@@ -575,6 +579,11 @@
     const btn = e.target.closest('.gp-opt');
     if (!btn || btn.disabled) return;
     const provider = btn.dataset.provider;
+    if (provider === 'motorace') {
+      $('gamePick').classList.add('hidden');
+      openMoto();
+      return;
+    }
     const dk = gamePickSite === 'dkwin';
     const amr = gamePickSite === 'amarclub';
     const target = provider === 'tb902' ? 'tb902' : (provider === 'aviator' ? 'aviator' : (provider === 'quotex' ? 'quotex' : (amr ? 'amarclub' : (dk ? 'dkwin' : 'ar'))));
@@ -1065,6 +1074,7 @@
     $('gameResultPill').textContent = isQx ? 'CALL / PUT' : gameShort;
     $('switchMarketBtn').textContent = 'Market: ' + (isQx ? 'Quotex' : (g.provider === 'tb902' ? 'WinGo 902' : (isAv ? 'Aviator' : 'WinGo 30s')));
     $('switchMarketBtn').classList.toggle('hidden', bgd || isQx);
+    if ($('motoBtn')) $('motoBtn').classList.toggle('hidden', (g.site || 'ar') !== 'ar');
     const conn = $('connPill');
     if (g.provider === 'ar' || g.provider === 'dkwin' || g.provider === 'amarclub') { conn.textContent = 'API'; conn.className = 'pill live'; }
     else if (g.ready) { conn.textContent = 'LIVE'; conn.className = 'pill live'; }
