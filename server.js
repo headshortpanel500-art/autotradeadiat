@@ -10,6 +10,7 @@ const { siteClient } = require('./lib/hgnice');
 const { QuotexClient } = require('./lib/quotex');
 const { proxyActive } = require('./lib/net');
 const db = require('./lib/db');
+const motorace = require('./lib/motorace');
 const { SocialManager } = require('./lib/social');
 
 const PORT = Number(process.env.PORT) || 4210;
@@ -523,7 +524,7 @@ async function route(req, res) {
   // everything past this point needs a browser session bound to that browser's own account
   const adminPath = p === '/api/admin/login' || p.startsWith('/api/admin/');
   const socialPath = p.startsWith('/api/social/');
-  const openPath = p === '/api/health' || p === '/api/login' || p === '/api/login/code' || adminPath || socialPath;
+  const openPath = p === '/api/health' || p === '/api/motorace' || p === '/api/login' || p === '/api/login/code' || adminPath || socialPath;
   let reqSess = null;
   let engine = null;
   if (p.startsWith('/api/') && !openPath) {
@@ -746,6 +747,12 @@ async function route(req, res) {
       return sendJson(res, 200, social.getStatus());
     }
     return sendJson(res, 404, { ok: false, msg: 'Unknown social endpoint' });
+  }
+
+  // public read-only MotoRace result board (BDT Game draw host JSON, no login needed)
+  if (req.method === 'GET' && p === '/api/motorace') {
+    const r = await motorace.board();
+    return sendJson(res, r.ok ? 200 : 502, r);
   }
 
   if (p.startsWith('/api/')) return sendJson(res, 404, { ok: false, msg: 'Unknown endpoint' });

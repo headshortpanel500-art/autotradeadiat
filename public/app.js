@@ -1831,6 +1831,131 @@
     return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   }
 
+  // ---------- Moto Race read-only early result board (BDT Game public draw JSON, no login needed) ----------
+  let motoOpen = false;
+  let motoBusy = false;
+  let motoData = null;
+  let motoPoll = null;
+  let motoTick = null;
+  let motoOffset = 0;
+  let motoFetchedAt = 0;
+
+  function motoRemainSec() {
+    if (!motoData || !motoData.endTime) return 0;
+    return Math.max(0, Math.ceil((Number(motoData.endTime) - (Date.now() + motoOffset)) / 1000));
+  }
+
+  function motoBalls(ranks) {
+    const labels = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th', '10th'];
+    return (ranks || []).map((n, i) =>
+      '<div class="moto-ball' + (i < 3 ? ' big' : '') + '"><span>' + esc(n) + '</span><span class="rk">' + labels[i] + '</span></div>'
+    ).join('');
+  }
+
+  function motoPacketRanks(ranks) {
+    return (ranks || []).join(' · ');
+  }
+
+  function renderMoto() {
+    const d = motoData;
+    if (!d) return;
+    const pill = $('motoLivePill');
+    const state = $('motoState');
+    if (!d.ok) {
+      pill.textContent = 'OFFLINE';
+      pill.className = 'pill';
+      state.textContent = d.msg || 'MotoRace data load hocche na';
+      state.className = 'moto-state bad';
+      return;
+    }
+    pill.textContent = 'LIVE';
+    pill.className = 'pill live';
+    $('motoIssue').textContent = d.current.issueNumber || '—';
+    const remain = motoRemainSec();
+    $('motoCount').textContent = String(Math.floor(remain / 60)).padStart(2, '0') + ':' + String(remain % 60).padStart(2, '0');
+    if (d.current.ranks && d.early) {
+      state.textContent = '⚡ EARLY RESULT — countdown sesh howar agei result chole esheche (' + remain + 's baki)';
+      state.className = 'moto-state early';
+    } else if (d.current.ranks) {
+      state.textContent = 'RESULT READY · issue ' + d.current.issueNumber;
+      state.className = 'moto-state early';
+    } else {
+      state.textContent = 'Result ekhono ashe nai — countdown sesh howar kichu second age auto dekha jabe';
+      state.className = 'moto-state';
+    }
+    $('motoCurResult').innerHTML = d.current.ranks ? motoBalls(d.current.ranks) : '';
+    const pv = d.previous && d.previous.ranks;
+    $('motoPrev').innerHTML = pv
+      ? ('<span>Previous ' + esc(String(d.previous.issueNumber || '').slice(-6)) + ':</span> <span class="num">' + esc(motoPacketRanks(pv)) + '</span>')
+      : '';
+    const hist = Array.isArray(d.history) ? d.history : [];
+    $('motoHist').innerHTML = hist.length
+      ? hist.map(h =>
+        '<div class="moto-row"><span class="iss" title="' + esc(h.issueNumber) + '">' + esc(String(h.issueNumber || '').slice(-6)) + '</span>' +
+        motoBalls(h.ranks) + '</div>'
+      ).join('')
+      : '<div class="moto-row"><span style="color:var(--text-faint)">History ekhono khali</span></div>';
+  }
+
+  async function refreshMoto() {
+    if (!motoOpen || motoBusy) return;
+    motoBusy = true;
+    try {
+      const r = await api('/api/motorace');
+      const d = r.json || { ok: false, msg: 'MotoRace unreachable' };
+      if (d && d.ok && d.now) motoOffset = Number(d.now) - Date.now();
+      motoData = d;
+      motoFetchedAt = Date.now();
+      if (motoOpen) renderMoto();
+    } catch (e) {
+      motoData = { ok: false, msg: 'Network error: MotoRace data pawa jacche na' };
+      if (motoOpen) renderMoto();
+    } finally {
+      motoBusy = false;
+    }
+  }
+
+  function motoTickFn() {
+    if (!motoOpen || !motoData || !motoData.ok) return;
+    const remain = motoRemainSec();
+    $('motoCount').textContent = String(Math.floor(remain / 60)).padStart(2, '0') + ':' + String(remain % 60).padStart(2, '0');
+    // zero-cross: round just ended, pull fresh issue quickly
+    if (remain <= 0 && Date.now() - motoFetchedAt > 900) refreshMoto();
+  }
+
+  function openMoto() {
+    const modal = $('motoModal');
+    if (!modal) return;
+    modal.classList.remove('hidden');
+    motoOpen = true;
+    motoData = null;
+    $('motoLivePill').textContent = 'CONNECTING';
+    $('motoLivePill').className = 'pill';
+    $('motoState').textContent = 'Loading MotoRace data…';
+    $('motoState').className = 'moto-state';
+    $('motoCurResult').innerHTML = '';
+    $('motoPrev').innerHTML = '';
+    $('motoHist').innerHTML = '';
+    refreshMoto();
+    if (motoPoll) clearInterval(motoPoll);
+    if (motoTick) clearInterval(motoTick);
+    motoPoll = setInterval(refreshMoto, 2000);
+    motoTick = setInterval(motoTickFn, 250);
+  }
+
+  function closeMoto() {
+    const modal = $('motoModal');
+    if (modal) modal.classList.add('hidden');
+    motoOpen = false;
+    if (motoPoll) { clearInterval(motoPoll); motoPoll = null; }
+    if (motoTick) { clearInterval(motoTick); motoTick = null; }
+  }
+
+  if ($('motoBtn')) $('motoBtn').addEventListener('click', openMoto);
+  if ($('motoLoginBtn')) $('motoLoginBtn').addEventListener('click', openMoto);
+  if ($('motoClose')) $('motoClose').addEventListener('click', closeMoto);
+  if ($('motoModal')) $('motoModal').addEventListener('click', e => { if (e.target === $('motoModal')) closeMoto(); });
+
   // local countdown smoothing between SSE pushes
   setInterval(() => {
     if (!state || !state.current || !state.current.endTime) return;

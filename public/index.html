@@ -104,6 +104,7 @@
           <button id="loginCodeBtn" class="btn btn-primary btn-wide" type="button" style="margin-top:8px">Verify code &amp; sign in</button>
         </label>
         <button id="loginBtn" class="btn btn-primary btn-wide">Sign in &amp; load profile</button>
+        <button id="motoLoginBtn" class="btn btn-ghost btn-wide" type="button" style="margin-top:8px">🏍 Moto Race · Early Result</button>
         <div id="loginError" class="form-error"></div>
       </div>
 
@@ -135,6 +136,7 @@
       </div>
     </div>
     <div class="topbar-right">
+      <button id="motoBtn" class="btn btn-ghost btn-sm" type="button" title="MotoRace live early result (BDT Game · read-only)">Moto Race</button>
       <button id="switchMarketBtn" class="btn btn-ghost btn-sm" type="button" title="Switch WinGo market (WinGo 30s / WinGo Original 902)">Market: WinGo 30s</button>
       <button id="soundToggleBtn" class="btn btn-ghost btn-sm" type="button" title="Toggle countdown sound">Sound: ON</button>
       <div class="status-pill" id="statusPill">
@@ -662,6 +664,46 @@
         </div>
       </div>
       <iframe id="aviatorFrame" class="aviator-frame" src="about:blank" allow="autoplay; fullscreen; clipboard-write" allowfullscreen></iframe>
+    </div>
+  </div>
+</div>
+
+<!-- MotoRace read-only early result board (BDT Game public draw JSON, no login needed) -->
+<div id="motoModal" class="moto-modal hidden">
+  <div class="moto-shell glass-panel">
+    <div class="moto-bar">
+      <div>
+        <div class="moto-title">Moto Race <span class="moto-site">BDT Game</span></div>
+        <div class="moto-sub">Read-only result board · kono trade/bet nei</div>
+      </div>
+      <div class="moto-bar-actions">
+        <span class="pill" id="motoLivePill">CONNECTING</span>
+        <button id="motoClose" class="btn btn-danger btn-sm" type="button">Close</button>
+      </div>
+    </div>
+    <div class="moto-body">
+      <div class="moto-round">
+        <div class="moto-round-top">
+          <div>
+            <div class="moto-label">CURRENT ISSUE</div>
+            <div class="moto-issue" id="motoIssue">—</div>
+          </div>
+          <div class="moto-timer">
+            <div class="moto-label">COUNTDOWN</div>
+            <div class="moto-count" id="motoCount">--:--</div>
+          </div>
+        </div>
+        <div class="moto-state" id="motoState">Loading…</div>
+        <div class="moto-result" id="motoCurResult"></div>
+        <div class="moto-prev" id="motoPrev"></div>
+      </div>
+      <div class="moto-hist-wrap">
+        <div class="moto-hist-head">
+          <span class="moto-label">LAST RESULTS</span>
+          <span class="moto-hist-note">top 3 highlighted · newest first</span>
+        </div>
+        <div class="moto-hist" id="motoHist"></div>
+      </div>
     </div>
   </div>
 </div>
