@@ -559,6 +559,8 @@
     if (!qx && !bgd && !dk && !amr) {
       // MotoRace early result is BDT Game only — read-only board, no trade
       opts.push({ provider: 'motorace', img: '/games/wingo30s-ar.png', name: 'Moto Race', site: 'BDT Game · Early Result', note: 'Result countdown shesh howar 15–25s agei dekha jay · 1st–10th finishing order · kono bet nei', tag: 'EARLY', off: false });
+      // Goal grid bot is BDT Game only — TB_Chess appid 105, AI Global / Random / Smart Follow
+      opts.push({ provider: 'goal', img: '/games/wingo902-ar.png', name: 'Goal', site: 'BDT Game · TB_Chess 105', note: 'Grid cashout bot · AI Global / Random / Smart Follow · fast 0-tick monitor', tag: 'BOT', off: false });
     }
     const wrap = $('gpOpts');
     wrap.innerHTML = opts.map(o => {
@@ -582,6 +584,11 @@
     if (provider === 'motorace') {
       $('gamePick').classList.add('hidden');
       openMoto();
+      return;
+    }
+    if (provider === 'goal') {
+      $('gamePick').classList.add('hidden');
+      openGoal();
       return;
     }
     const dk = gamePickSite === 'dkwin';
@@ -1075,6 +1082,7 @@
     $('switchMarketBtn').textContent = 'Market: ' + (isQx ? 'Quotex' : (g.provider === 'tb902' ? 'WinGo 902' : (isAv ? 'Aviator' : 'WinGo 30s')));
     $('switchMarketBtn').classList.toggle('hidden', bgd || isQx);
     if ($('motoBtn')) $('motoBtn').classList.toggle('hidden', (g.site || 'ar') !== 'ar');
+    if ($('goalBtn')) $('goalBtn').classList.toggle('hidden', (g.site || 'ar') !== 'ar');
     const conn = $('connPill');
     if (g.provider === 'ar' || g.provider === 'dkwin' || g.provider === 'amarclub') { conn.textContent = 'API'; conn.className = 'pill live'; }
     else if (g.ready) { conn.textContent = 'LIVE'; conn.className = 'pill live'; }
@@ -1965,6 +1973,220 @@
   if ($('motoLoginBtn')) $('motoLoginBtn').addEventListener('click', openMoto);
   if ($('motoClose')) $('motoClose').addEventListener('click', closeMoto);
   if ($('motoModal')) $('motoModal').addEventListener('click', e => { if (e.target === $('motoModal')) closeMoto(); });
+
+  // ---------- Goal grid bot (BDT Game · TB_Chess appid 105) ----------
+  let goalOpen = false;
+  let goalPoll = null;
+  let goalBusy = false;
+  let goalState = null;
+  let goalFormInit = false;
+  let goalSettingsTimer = null;
+
+  function goalFormValues() {
+    return {
+      strategy: $('goalStrategy').value,
+      stake: Number($('goalStake').value) || 1,
+      field: Number($('goalField').value) || 0,
+      goals: Number($('goalGoals').value) || 0,
+      steps: Number($('goalSteps').value) || 0,
+      stopLoss: Number($('goalSL').value) || 0,
+      stopProfit: Number($('goalTP').value) || 0,
+      maxRounds: Number($('goalMaxRounds').value) || 0,
+      fast: !!($('goalFast') && $('goalFast').checked)
+    };
+  }
+
+  function goalFillForm(s) {
+    if (!s || !s.settings) return;
+    const st = s.settings;
+    $('goalStrategy').value = st.strategy || 'ai';
+    if (document.activeElement !== $('goalStake')) $('goalStake').value = st.stake != null ? st.stake : 1;
+    $('goalField').value = String(st.field || 0);
+    $('goalGoals').value = String(st.goals || 0);
+    $('goalSteps').value = String(st.steps || 0);
+    if (document.activeElement !== $('goalSL')) $('goalSL').value = st.stopLoss || 0;
+    if (document.activeElement !== $('goalTP')) $('goalTP').value = st.stopProfit || 0;
+    if (document.activeElement !== $('goalMaxRounds')) $('goalMaxRounds').value = st.maxRounds || 0;
+    if ($('goalFast')) $('goalFast').checked = st.fast !== false;
+  }
+
+  function goalPushSettings() {
+    if (!goalOpen) return;
+    if (goalSettingsTimer) clearTimeout(goalSettingsTimer);
+    goalSettingsTimer = setTimeout(async () => {
+      goalSettingsTimer = null;
+      if (!goalOpen) return;
+      const r = await api('/api/goal/settings', goalFormValues());
+      if (r.json && r.json.state) { goalState = r.json.state; renderGoal(goalState); }
+    }, 180);
+  }
+
+  function goalGridHtml(r) {
+    if (!r) return '<div class="goal-round-foot">Kono round nei — Start chapo, bot nije setup choose korbe.</div>';
+    const rows = Number(r.rows) || 3;
+    const cols = Number(r.cols) || 4;
+    const picked = Array.isArray(r.picked) ? r.picked : (Array.isArray(r.seq) ? r.seq : []);
+    const finish = Array.isArray(r.finish) ? r.finish : [];
+    let html = '';
+    for (let c = 0; c < cols; c++) {
+      const colHead = c < picked.length ? 'OPEN' : ('#' + (c + 1));
+      html += '<div class="goal-col"><div class="goal-col-head">' + colHead + '</div>';
+      for (let rr = 0; rr < rows; rr++) {
+        let cls = 'goal-cell';
+        const isPicked = c < picked.length && Number(picked[c]) === rr;
+        const finCol = finish[c] != null ? String(finish[c]) : '';
+        const revealed = finCol.length > rr;
+        const isGoal = revealed && (finCol[rr] === '1');
+        if (isPicked) cls += ' picked';
+        if (revealed && isGoal) cls += ' goal';
+        else if (revealed && !isGoal && !isPicked) cls += ' open-ok';
+        const label = isGoal ? '✕' : (isPicked ? '●' : (rr + 1));
+        html += '<div class="' + cls + '">' + label + '</div>';
+      }
+      html += '</div>';
+    }
+    return html;
+  }
+
+  function renderGoal(s) {
+    if (!s) return;
+    goalState = s;
+    const c = s.connected;
+    const st = s.status || 'idle';
+    const pill = $('goalPill');
+    pill.textContent = st === 'running' ? 'RUNNING' : (st === 'stopping' ? 'STOPPING' : (c ? 'READY' : 'OFFLINE'));
+    pill.className = 'pill' + (st === 'running' ? ' live' : (c ? '' : ' warn'));
+    $('goalWallet').textContent = s.balance != null ? fmt(s.balance) : '—';
+    const init = s.init || {};
+    $('goalLimits').textContent = 'min ' + (init.im != null ? init.im : 1) + ' · max ' + (init.am != null ? init.am : 2000) + ' · fee ' + ((Number(init.dt) || 30) / 10).toFixed(1) + '%';
+    const stats = s.stats || {};
+    $('goalStats').textContent = 'rounds ' + (stats.rounds || 0) + ' · W/L ' + (stats.wins || 0) + '/' + (stats.losses || 0);
+    const pnl = Number(stats.pnl || 0);
+    const pnlEl = $('goalPnl');
+    pnlEl.textContent = (pnl >= 0 ? '+' : '-') + '৳' + Math.abs(pnl).toFixed(2);
+    pnlEl.className = 'goal-pnl' + (pnl > 0 ? ' good' : (pnl < 0 ? ' bad' : ''));
+    const r = s.round || null;
+    const lr = s.lastRound || null;
+    if (r) {
+      $('goalRoundTitle').textContent = 'Field ' + r.field + ' · ' + r.rows + ' rows × ' + r.cols + ' cols · goals ' + r.goals + ' · ' + r.opened + '/' + r.targetSteps + ' open';
+      const mult = Number(r.mult || 0);
+      $('goalMult').textContent = mult > 0 ? mult.toFixed(2) + 'x' : '—';
+      $('goalGrid').innerHTML = goalGridHtml(r);
+      const cash = Number(r.cashout || 0), nxt = Number(r.nextCashout || 0);
+      $('goalRoundFoot').textContent = 'Stake ' + fmt(r.stake) + (cash > 0 ? ' · cashout ' + fmt(cash) : '') + (nxt > 0 ? ' · next ' + fmt(nxt) : '') + ' · ' + (r.reason || '');
+    } else if (lr) {
+      $('goalRoundTitle').textContent = 'Last: Field ' + lr.field + ' · goals ' + lr.goals + ' · opened ' + lr.steps + '/' + lr.targetSteps + (lr.won ? ' · WIN' : ' · LOSS');
+      $('goalMult').textContent = (Number(lr.pnl) >= 0 ? '+' : '-') + '৳' + Math.abs(Number(lr.pnl) || 0).toFixed(2);
+      $('goalGrid').innerHTML = goalGridHtml(lr);
+      $('goalRoundFoot').textContent = 'Stake ' + fmt(lr.stake) + ' · rm ' + fmt(lr.rm) + ' · ' + (lr.reason || '');
+    } else {
+      $('goalRoundTitle').textContent = '—';
+      $('goalMult').textContent = '—';
+      $('goalGrid').innerHTML = goalGridHtml(null);
+      $('goalRoundFoot').textContent = c ? 'Ready — wallet e balance thakle Start chapo.' : 'Connect hocche…';
+    }
+    const ai = s.ai || {};
+    const aiTxt = ai.hasKey
+      ? ('AI ' + (ai.lastModel || 'Gemini') + (ai.lastReason ? ' · "' + ai.lastReason + '"' : '') + (ai.lastError ? ' · fallback: ' + ai.lastError : ''))
+      : 'AI key set nei — AI Global mode smart fallback use korbe';
+    $('goalAiNote').textContent = aiTxt;
+    const hist = Array.isArray(s.history) ? s.history : [];
+    $('goalHist').innerHTML = hist.length
+      ? hist.slice(0, 12).map(h => '<div class="goal-hist-row"><span class="' + (h.won ? 'w' : 'l') + '">' + (h.won ? 'WIN' : 'LOSS') + '</span>' +
+          '<span>F' + (h.field || '?') + ' G' + (h.goals || '?') + ' ' + (h.steps || 0) + '/' + (h.targetSteps || 0) + '</span>' +
+          '<span>stake ' + Number(h.stake || 0).toFixed(2) + '</span>' +
+          '<span class="' + (Number(h.pnl) >= 0 ? 'w' : 'l') + '">' + (Number(h.pnl) >= 0 ? '+' : '') + Number(h.pnl || 0).toFixed(2) + '</span>' +
+          '<span>' + timeStr(h.at) + '</span></div>').join('')
+      : '<div class="goal-hist-row"><span>History ekhono khali</span></div>';
+    const logs = Array.isArray(s.logs) ? s.logs.slice(-14).reverse() : [];
+    $('goalLogs').innerHTML = logs.length
+      ? logs.map(l => '<div class="' + esc(l.level || '') + '">' + timeStr(l.at) + ' · ' + esc(l.msg || '') + '</div>').join('')
+      : '<div>Log ekhono khali</div>';
+    $('goalStart').disabled = st === 'running' || st === 'stopping';
+    $('goalStop').disabled = st !== 'running' && st !== 'stopping';
+    if (s.lastError && st !== 'running') hint($('goalHint'), s.lastError, 'bad');
+  }
+
+  async function refreshGoal() {
+    if (!goalOpen || goalBusy) return;
+    goalBusy = true;
+    try {
+      const r = await api('/api/goal/state');
+      if (r.json && r.json.state && goalOpen) {
+        renderGoal(r.json.state);
+        if (!goalFormInit) { goalFormInit = true; goalFillForm(r.json.state); }
+      }
+    } catch (e) { /* ignore */ } finally { goalBusy = false; }
+  }
+
+  function goalSetPoll(ms) {
+    if (goalPoll) clearInterval(goalPoll);
+    goalPoll = setInterval(refreshGoal, ms);
+  }
+
+  async function openGoal() {
+    const modal = $('goalModal');
+    if (!modal) return;
+    modal.classList.remove('hidden');
+    goalOpen = true;
+    goalFormInit = false;
+    goalState = null;
+    $('goalPill').textContent = 'CONNECTING';
+    $('goalPill').className = 'pill';
+    hint($('goalHint'), 'Goal connect hocche…', '');
+    $('goalGrid').innerHTML = '';
+    $('goalHist').innerHTML = '';
+    $('goalLogs').innerHTML = '';
+    goalSetPoll(450);
+    const r = await api('/api/goal/connect', {});
+    if (!goalOpen) return;
+    if (r.json && r.json.state) {
+      renderGoal(r.json.state);
+      if (!goalFormInit) { goalFormInit = true; goalFillForm(r.json.state); }
+    }
+    if (r.json && r.json.ok) hint($('goalHint'), '', '');
+    else hint($('goalHint'), (r.json && r.json.msg) || 'Goal connect fail', 'bad');
+  }
+
+  async function closeGoal() {
+    const modal = $('goalModal');
+    if (modal) modal.classList.add('hidden');
+    goalOpen = false;
+    goalFormInit = false;
+    if (goalPoll) { clearInterval(goalPoll); goalPoll = null; }
+    if (goalSettingsTimer) { clearTimeout(goalSettingsTimer); goalSettingsTimer = null; }
+    await api('/api/goal/close', {});
+  }
+
+  async function startGoal() {
+    if (!goalOpen) return;
+    $('goalStart').disabled = true;
+    hint($('goalHint'), 'Goal bot start hocche…', '');
+    const body = goalFormValues();
+    const r = await api('/api/goal/start', body);
+    if (r.json && r.json.state) renderGoal(r.json.state);
+    if (r.json && r.json.ok) { hint($('goalHint'), r.json.msg || 'Goal bot started', 'good'); goalSetPoll(300); }
+    else { hint($('goalHint'), (r.json && r.json.msg) || 'Goal start fail', 'bad'); $('goalStart').disabled = false; }
+  }
+
+  async function stopGoal() {
+    hint($('goalHint'), 'Stop requested — current round settle hobe…', '');
+    const r = await api('/api/goal/stop', {});
+    if (r.json && r.json.state) renderGoal(r.json.state);
+    goalSetPoll(450);
+  }
+
+  if ($('goalBtn')) $('goalBtn').addEventListener('click', () => openGoal());
+  if ($('goalClose')) $('goalClose').addEventListener('click', closeGoal);
+  if ($('goalModal')) $('goalModal').addEventListener('click', e => { if (e.target === $('goalModal')) closeGoal(); });
+  if ($('goalStart')) $('goalStart').addEventListener('click', startGoal);
+  if ($('goalStop')) $('goalStop').addEventListener('click', stopGoal);
+  ['goalStrategy','goalStake','goalField','goalGoals','goalSteps','goalSL','goalTP','goalMaxRounds','goalFast'].forEach(id => {
+    const el = $(id);
+    if (!el) return;
+    el.addEventListener('change', goalPushSettings);
+    if (el.tagName === 'INPUT') el.addEventListener('input', goalPushSettings);
+  });
 
   // local countdown smoothing between SSE pushes
   setInterval(() => {

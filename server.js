@@ -11,6 +11,7 @@ const { QuotexClient } = require('./lib/quotex');
 const { proxyActive } = require('./lib/net');
 const db = require('./lib/db');
 const motorace = require('./lib/motorace');
+const { GoalManager } = require('./lib/goal');
 const { SocialManager } = require('./lib/social');
 
 const PORT = Number(process.env.PORT) || 4210;
@@ -21,6 +22,7 @@ const APP_NAME = 'Adiat Wingo Trading Zone';
 // one independent engine per account key ("site:phone") — every user trades their own account
 const engines = new Map();
 const GUEST = new Engine('');
+const goalManager = new GoalManager();
 const social = new SocialManager();
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
@@ -72,6 +74,7 @@ function cleanPendingCodes() {
       try { eng.qx.closeHttp(); } catch (e) { /* ignore */ }
       try { eng.dispose(); } catch (e) { /* ignore */ }
       engines.delete(s.key);
+      try { goalManager.drop(s.key); } catch (e) { /* ignore */ }
     }
   }
 }
@@ -79,6 +82,7 @@ function cleanPendingCodes() {
 function stopAccount(key) {
   cleanAppTokens();
   for (const [t, s] of appSessions) if (acctKey(s.site, s.phone) === key) appSessions.delete(t);
+  try { goalManager.drop(key); } catch (e) { /* ignore */ }
   const eng = engines.get(key);
   if (!eng) return false;
   try { eng.logout(); } catch (e) { /* ignore */ }
@@ -754,6 +758,40 @@ async function route(req, res) {
   if (req.method === 'GET' && p === '/api/motorace') {
     const r = await motorace.board();
     return sendJson(res, r.ok ? 200 : 502, r);
+  }
+
+  // ---------- BDT Game Goal (TB_Chess appid 105) bot — BDT Game accounts only ----------
+  if (p === '/api/goal/state' || p === '/api/goal/connect' || p === '/api/goal/settings' || p === '/api/goal/start' || p === '/api/goal/stop' || p === '/api/goal/close') {
+    if (!reqSess || !engine) return sendJson(res, 401, { ok: false, msg: 'Login required', loggedIn: false });
+    if (reqSess.site !== 'ar') return sendJson(res, 400, { ok: false, msg: 'Goal shudhu BDT Game account e paoa jay' });
+    if ((p === '/api/goal/connect' || p === '/api/goal/start') && typeof engine.provider === 'function' && engine.provider() === 'tb902' && engine.state && engine.state.status === 'running') {
+      return sendJson(res, 400, { ok: false, msg: 'WinGo 902 bot cholche — age stop koro, tarpor Goal open koro (same TB account)' });
+    }
+    const gs = goalManager.get(engine, reqSess.key);
+    if (req.method === 'GET' && p === '/api/goal/state') {
+      return sendJson(res, 200, { ok: true, state: gs.snapshot() });
+    }
+    const body = req.method === 'POST' ? await readBody(req) : {};
+    if (req.method === 'POST' && p === '/api/goal/connect') {
+      const r = await gs.connect();
+      return sendJson(res, r.ok ? 200 : 400, { ok: r.ok, msg: r.msg || '', state: gs.snapshot() });
+    }
+    if (req.method === 'POST' && p === '/api/goal/settings') {
+      return sendJson(res, 200, { ok: true, state: gs.setSettings(body || {}) });
+    }
+    if (req.method === 'POST' && p === '/api/goal/start') {
+      const r = await gs.start(body || {});
+      return sendJson(res, r.ok ? 200 : 400, Object.assign({ state: gs.snapshot() }, r));
+    }
+    if (req.method === 'POST' && p === '/api/goal/stop') {
+      const r = gs.stop();
+      return sendJson(res, 200, Object.assign({ state: gs.snapshot() }, r));
+    }
+    if (req.method === 'POST' && p === '/api/goal/close') {
+      gs.close();
+      return sendJson(res, 200, { ok: true, state: gs.snapshot() });
+    }
+    return sendJson(res, 405, { ok: false, msg: 'Method not allowed' });
   }
 
   if (p.startsWith('/api/')) return sendJson(res, 404, { ok: false, msg: 'Unknown endpoint' });

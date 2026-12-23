@@ -51,7 +51,8 @@
     "WinGo Original 902",
     "Aviator smart trade",
     "Quotex Call/Put",
-    "BDT Game Moto Race early result board"
+    "BDT Game Moto Race early result board",
+    "BDT Game Goal grid bot (TB_Chess 105)"
   ]
 }
 </script>
@@ -173,6 +174,7 @@
     </div>
     <div class="topbar-right">
       <button id="motoBtn" class="btn btn-ghost btn-sm" type="button" title="MotoRace live early result (BDT Game · read-only)">Moto Race</button>
+      <button id="goalBtn" class="btn btn-ghost btn-sm hidden" type="button" title="Goal grid bot (BDT Game · TB_Chess 105)">Goal</button>
       <button id="switchMarketBtn" class="btn btn-ghost btn-sm" type="button" title="Switch WinGo market (WinGo 30s / WinGo Original 902)">Market: WinGo 30s</button>
       <button id="soundToggleBtn" class="btn btn-ghost btn-sm" type="button" title="Toggle countdown sound">Sound: ON</button>
       <div class="status-pill" id="statusPill">
@@ -700,6 +702,102 @@
         </div>
       </div>
       <iframe id="aviatorFrame" class="aviator-frame" src="about:blank" allow="autoplay; fullscreen; clipboard-write" allowfullscreen></iframe>
+    </div>
+  </div>
+</div>
+
+<!-- Goal grid bot (BDT Game · TB_Chess appid 105) -->
+<div id="goalModal" class="goal-modal hidden">
+  <div class="goal-shell glass-panel">
+    <div class="goal-bar">
+      <div>
+        <div class="goal-title">Goal <span class="goal-site">BDT Game</span></div>
+        <div class="goal-sub">TB_Chess grid bot · AI Global / Random / Smart Follow · fast monitor</div>
+      </div>
+      <div class="goal-bar-actions">
+        <span class="pill" id="goalPill">CONNECTING</span>
+        <button id="goalClose" class="btn btn-danger btn-sm" type="button">Close</button>
+      </div>
+    </div>
+    <div class="goal-body">
+      <div class="goal-top">
+        <div class="goal-card">
+          <div class="goal-label">WALLET</div>
+          <div class="goal-wallet" id="goalWallet">৳0.00</div>
+          <div class="goal-limits" id="goalLimits">—</div>
+        </div>
+        <div class="goal-card">
+          <div class="goal-label">SESSION</div>
+          <div class="goal-stats" id="goalStats">rounds 0 · W/L 0/0</div>
+          <div class="goal-pnl" id="goalPnl">৳0.00</div>
+        </div>
+      </div>
+      <div class="goal-controls">
+        <label class="goal-field"><span>Strategy</span>
+          <select id="goalStrategy">
+            <option value="ai">AI Global</option>
+            <option value="random">Random</option>
+            <option value="smart">Smart Follow</option>
+          </select>
+        </label>
+        <label class="goal-field"><span>Stake (৳)</span><input id="goalStake" type="number" min="1" step="1" value="1"></label>
+        <label class="goal-field"><span>Field</span>
+          <select id="goalField">
+            <option value="0">Auto</option>
+            <option value="1">Field 1 · 3 rows</option>
+            <option value="2">Field 2 · 4 rows</option>
+            <option value="3">Field 3 · 5 rows</option>
+          </select>
+        </label>
+        <label class="goal-field"><span>Goals</span>
+          <select id="goalGoals">
+            <option value="0">Auto</option>
+            <option value="1">1</option>
+            <option value="2">2</option>
+            <option value="3">3</option>
+            <option value="4">4</option>
+          </select>
+        </label>
+        <label class="goal-field"><span>Steps</span>
+          <select id="goalSteps">
+            <option value="0">Auto</option>
+            <option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option>
+            <option value="6">6</option><option value="7">7</option><option value="8">8</option><option value="9">9</option><option value="10">10</option>
+          </select>
+        </label>
+        <label class="goal-field"><span>Stop Loss (৳)</span><input id="goalSL" type="number" min="0" step="1" value="0"></label>
+        <label class="goal-field"><span>Take Profit (৳)</span><input id="goalTP" type="number" min="0" step="1" value="0"></label>
+        <label class="goal-field"><span>Max Rounds</span><input id="goalMaxRounds" type="number" min="0" step="1" value="0"></label>
+        <label class="goal-check"><input id="goalFast" type="checkbox" checked><span>Fast monitor · 0-tick next round</span></label>
+      </div>
+      <div class="goal-actions">
+        <button id="goalStart" class="btn btn-primary btn-sm" type="button">Start Goal bot</button>
+        <button id="goalStop" class="btn btn-danger btn-sm" type="button" disabled>Stop</button>
+        <span class="hint" id="goalHint"></span>
+      </div>
+      <div class="goal-card goal-round-card">
+        <div class="goal-round-head">
+          <div>
+            <div class="goal-label">CURRENT ROUND</div>
+            <div class="goal-round-title" id="goalRoundTitle">—</div>
+          </div>
+          <div class="goal-round-nums">
+            <div class="goal-label">MULTIPLIER</div>
+            <div class="goal-mult" id="goalMult">—</div>
+          </div>
+        </div>
+        <div class="goal-grid" id="goalGrid"></div>
+        <div class="goal-round-foot" id="goalRoundFoot">—</div>
+      </div>
+      <div class="goal-note" id="goalAiNote">AI —</div>
+      <div class="goal-card">
+        <div class="goal-label">RECENT ROUNDS</div>
+        <div class="goal-hist" id="goalHist"></div>
+      </div>
+      <div class="goal-card">
+        <div class="goal-label">BOT LOG</div>
+        <div class="goal-logs" id="goalLogs"></div>
+      </div>
     </div>
   </div>
 </div>
