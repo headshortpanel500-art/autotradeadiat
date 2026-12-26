@@ -12,6 +12,7 @@ const { proxyActive } = require('./lib/net');
 const db = require('./lib/db');
 const motorace = require('./lib/motorace');
 const { GoalManager } = require('./lib/goal');
+const { GoalWaveManager } = require('./lib/goalwave');
 const { SocialManager } = require('./lib/social');
 
 const PORT = Number(process.env.PORT) || 4210;
@@ -23,6 +24,7 @@ const APP_NAME = 'Adiat Wingo Trading Zone';
 const engines = new Map();
 const GUEST = new Engine('');
 const goalManager = new GoalManager();
+const goalWaveManager = new GoalWaveManager();
 const social = new SocialManager();
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
@@ -75,6 +77,7 @@ function cleanPendingCodes() {
       try { eng.dispose(); } catch (e) { /* ignore */ }
       engines.delete(s.key);
       try { goalManager.drop(s.key); } catch (e) { /* ignore */ }
+      try { goalWaveManager.drop(s.key); } catch (e) { /* ignore */ }
     }
   }
 }
@@ -83,6 +86,7 @@ function stopAccount(key) {
   cleanAppTokens();
   for (const [t, s] of appSessions) if (acctKey(s.site, s.phone) === key) appSessions.delete(t);
   try { goalManager.drop(key); } catch (e) { /* ignore */ }
+  try { goalWaveManager.drop(key); } catch (e) { /* ignore */ }
   const eng = engines.get(key);
   if (!eng) return false;
   try { eng.logout(); } catch (e) { /* ignore */ }
@@ -761,11 +765,53 @@ async function route(req, res) {
   }
 
   // ---------- BDT Game Goal (TB_Chess appid 105) bot — BDT Game accounts only ----------
+  // ---------- BDT Game Goal Wave (TB_Chess appid 502) bot - BDT Game accounts only ----------
+  if (p === '/api/goalwave/state' || p === '/api/goalwave/connect' || p === '/api/goalwave/settings' || p === '/api/goalwave/start' || p === '/api/goalwave/stop' || p === '/api/goalwave/close') {
+    if (!reqSess || !engine) return sendJson(res, 401, { ok: false, msg: 'Login required', loggedIn: false });
+    if (reqSess.site !== 'ar') return sendJson(res, 400, { ok: false, msg: 'Goal Wave shudhu BDT Game account e paoa jay' });
+    if ((p === '/api/goalwave/connect' || p === '/api/goalwave/start') && typeof engine.provider === 'function' && engine.provider() === 'tb902' && engine.state && engine.state.status === 'running') {
+      return sendJson(res, 400, { ok: false, msg: 'WinGo 902 bot cholche — age stop koro, tarpor Goal Wave open koro (same TB account)' });
+    }
+    if (p === '/api/goalwave/start') {
+      const g0 = goalManager.sessions.get(reqSess.key);
+      if (g0 && (g0.status === 'running' || g0.stopRequested)) return sendJson(res, 400, { ok: false, msg: 'Goal bot cholche — age stop koro, tarpor Goal Wave start koro' });
+    }
+    const gw = goalWaveManager.get(engine, reqSess.key);
+    if (req.method === 'GET' && p === '/api/goalwave/state') {
+      return sendJson(res, 200, { ok: true, state: gw.snapshot() });
+    }
+    const body = req.method === 'POST' ? await readBody(req) : {};
+    if (req.method === 'POST' && p === '/api/goalwave/connect') {
+      const r = await gw.connect();
+      return sendJson(res, r.ok ? 200 : 400, { ok: r.ok, msg: r.msg || '', state: gw.snapshot() });
+    }
+    if (req.method === 'POST' && p === '/api/goalwave/settings') {
+      return sendJson(res, 200, { ok: true, state: gw.setSettings(body || {}) });
+    }
+    if (req.method === 'POST' && p === '/api/goalwave/start') {
+      const r = await gw.start(body || {});
+      return sendJson(res, r.ok ? 200 : 400, Object.assign({ state: gw.snapshot() }, r));
+    }
+    if (req.method === 'POST' && p === '/api/goalwave/stop') {
+      const r = gw.stop();
+      return sendJson(res, 200, Object.assign({ state: gw.snapshot() }, r));
+    }
+    if (req.method === 'POST' && p === '/api/goalwave/close') {
+      gw.close();
+      return sendJson(res, 200, { ok: true, state: gw.snapshot() });
+    }
+    return sendJson(res, 405, { ok: false, msg: 'Method not allowed' });
+  }
+
   if (p === '/api/goal/state' || p === '/api/goal/connect' || p === '/api/goal/settings' || p === '/api/goal/start' || p === '/api/goal/stop' || p === '/api/goal/close') {
     if (!reqSess || !engine) return sendJson(res, 401, { ok: false, msg: 'Login required', loggedIn: false });
     if (reqSess.site !== 'ar') return sendJson(res, 400, { ok: false, msg: 'Goal shudhu BDT Game account e paoa jay' });
     if ((p === '/api/goal/connect' || p === '/api/goal/start') && typeof engine.provider === 'function' && engine.provider() === 'tb902' && engine.state && engine.state.status === 'running') {
       return sendJson(res, 400, { ok: false, msg: 'WinGo 902 bot cholche — age stop koro, tarpor Goal open koro (same TB account)' });
+    }
+    if (p === '/api/goal/start') {
+      const gw0 = goalWaveManager.sessions.get(reqSess.key);
+      if (gw0 && (gw0.status === 'running' || gw0.stopRequested)) return sendJson(res, 400, { ok: false, msg: 'Goal Wave bot cholche — age stop koro, tarpor Goal start koro' });
     }
     const gs = goalManager.get(engine, reqSess.key);
     if (req.method === 'GET' && p === '/api/goal/state') {

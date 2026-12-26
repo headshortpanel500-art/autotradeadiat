@@ -561,6 +561,7 @@
       opts.push({ provider: 'motorace', img: '/games/wingo30s-ar.png', name: 'Moto Race', site: 'BDT Game · Early Result', note: 'Result countdown shesh howar 15–25s agei dekha jay · 1st–10th finishing order · kono bet nei', tag: 'EARLY', off: false });
       // Goal grid bot is BDT Game only — TB_Chess appid 105, AI Global / Random / Smart Follow
       opts.push({ provider: 'goal', img: '/games/wingo902-ar.png', name: 'Goal', site: 'BDT Game · TB_Chess 105', note: 'Grid cashout bot · AI Global / Random / Smart Follow · fast 0-tick monitor', tag: 'BOT', off: false });
+      opts.push({ provider: 'goalwave', img: '/games/wingo30s-ar.png', name: 'Goal Wave', site: 'BDT Game · TB_Chess 502', note: 'L/M/R penalty survival · fixed side + crowd follow/fade · x1.5 per wave', tag: 'BOT', off: false });
     }
     const wrap = $('gpOpts');
     wrap.innerHTML = opts.map(o => {
@@ -589,6 +590,11 @@
     if (provider === 'goal') {
       $('gamePick').classList.add('hidden');
       openGoal();
+      return;
+    }
+    if (provider === 'goalwave') {
+      $('gamePick').classList.add('hidden');
+      openGoalWave();
       return;
     }
     const dk = gamePickSite === 'dkwin';
@@ -1083,6 +1089,7 @@
     $('switchMarketBtn').classList.toggle('hidden', bgd || isQx);
     if ($('motoBtn')) $('motoBtn').classList.toggle('hidden', (g.site || 'ar') !== 'ar');
     if ($('goalBtn')) $('goalBtn').classList.toggle('hidden', (g.site || 'ar') !== 'ar');
+    if ($('goalWaveBtn')) $('goalWaveBtn').classList.toggle('hidden', (g.site || 'ar') !== 'ar');
     const conn = $('connPill');
     if (g.provider === 'ar' || g.provider === 'dkwin' || g.provider === 'amarclub') { conn.textContent = 'API'; conn.className = 'pill live'; }
     else if (g.ready) { conn.textContent = 'LIVE'; conn.className = 'pill live'; }
@@ -1989,6 +1996,7 @@
       field: Number($('goalField').value) || 0,
       goals: Number($('goalGoals').value) || 0,
       steps: Number($('goalSteps').value) || 0,
+      crowd: ($('goalCrowd') && $('goalCrowd').value) || 'off',
       stopLoss: Number($('goalSL').value) || 0,
       stopProfit: Number($('goalTP').value) || 0,
       maxRounds: Number($('goalMaxRounds').value) || 0,
@@ -2004,6 +2012,7 @@
     $('goalField').value = String(st.field || 0);
     $('goalGoals').value = String(st.goals || 0);
     $('goalSteps').value = String(st.steps || 0);
+    if ($('goalCrowd')) $('goalCrowd').value = st.crowd || 'off';
     if (document.activeElement !== $('goalSL')) $('goalSL').value = st.stopLoss || 0;
     if (document.activeElement !== $('goalTP')) $('goalTP').value = st.stopProfit || 0;
     if (document.activeElement !== $('goalMaxRounds')) $('goalMaxRounds').value = st.maxRounds || 0;
@@ -2181,11 +2190,216 @@
   if ($('goalModal')) $('goalModal').addEventListener('click', e => { if (e.target === $('goalModal')) closeGoal(); });
   if ($('goalStart')) $('goalStart').addEventListener('click', startGoal);
   if ($('goalStop')) $('goalStop').addEventListener('click', stopGoal);
-  ['goalStrategy','goalStake','goalField','goalGoals','goalSteps','goalSL','goalTP','goalMaxRounds','goalFast'].forEach(id => {
+  ['goalStrategy','goalStake','goalField','goalGoals','goalSteps','goalCrowd','goalSL','goalTP','goalMaxRounds','goalFast'].forEach(id => {
     const el = $(id);
     if (!el) return;
     el.addEventListener('change', goalPushSettings);
     if (el.tagName === 'INPUT') el.addEventListener('input', goalPushSettings);
+  });
+
+  // ---------- Goal Wave penalty ladder bot (BDT Game · TB_Chess appid 502) ----------
+  let gwOpen = false;
+  let gwPoll = null;
+  let gwBusy = false;
+  let gwState = null;
+  let gwFormInit = false;
+  let gwSettingsTimer = null;
+
+  function gwFormValues() {
+    return {
+      strategy: $('gwStrategy').value,
+      stake: Number($('gwStake').value) || 1,
+      side: $('gwSide').value,
+      crowd: $('gwCrowd').value,
+      step: Number($('gwStep').value) || 0,
+      stopLoss: Number($('gwSL').value) || 0,
+      stopProfit: Number($('gwTP').value) || 0,
+      maxBets: Number($('gwMaxBets').value) || 0,
+      fast: !!($('gwFast') && $('gwFast').checked)
+    };
+  }
+
+  function gwFillForm(s) {
+    if (!s || !s.settings) return;
+    const st = s.settings;
+    $('gwStrategy').value = st.strategy || 'ai';
+    if (document.activeElement !== $('gwStake')) $('gwStake').value = st.stake != null ? st.stake : 1;
+    $('gwSide').value = st.side || 'auto';
+    $('gwCrowd').value = st.crowd || 'off';
+    $('gwStep').value = String(st.step || 0);
+    if (document.activeElement !== $('gwSL')) $('gwSL').value = st.stopLoss || 0;
+    if (document.activeElement !== $('gwTP')) $('gwTP').value = st.stopProfit || 0;
+    if (document.activeElement !== $('gwMaxBets')) $('gwMaxBets').value = st.maxBets || 0;
+    if ($('gwFast')) $('gwFast').checked = st.fast !== false;
+  }
+
+  function gwPushSettings() {
+    if (!gwOpen) return;
+    if (gwSettingsTimer) clearTimeout(gwSettingsTimer);
+    gwSettingsTimer = setTimeout(async () => {
+      gwSettingsTimer = null;
+      if (!gwOpen) return;
+      const r = await api('/api/goalwave/settings', gwFormValues());
+      if (r.json && r.json.state) { gwState = r.json.state; renderGoalWave(gwState); }
+    }, 180);
+  }
+
+  function gwLanesHtml(s) {
+    const r = (s && s.round) || {};
+    const bd = Array.isArray(r.bd) ? r.bd : [0, 0, 0];
+    const gsRaw = String(r.gs || '');
+    const gs = gsRaw ? gsRaw.split(',') : [];
+    const bet = r.bet;
+    const pick = r.nextPick;
+    const names = [['L', 'Left'], ['M', 'Middle'], ['R', 'Right']];
+    let html = '';
+    for (let i = 0; i < 3; i++) {
+      let cls = 'goal-lane';
+      if (bet && bet.pos === i) cls += ' picked';
+      if (gs[i] === '1') cls += ' saved';
+      else if (gs[i] === '0') cls += ' open';
+      const flag = gs[i] === '1' ? 'SAVED ✕' : (gs[i] === '0' ? 'OPEN ✓' : '');
+      const crowd = Number(bd[i] || 0);
+      html += '<div class="' + cls + '">' +
+        '<div class="goal-lane-head">' + names[i][1] + ' · ' + names[i][0] + '</div>' +
+        '<div class="goal-lane-crowd">৳' + crowd.toFixed(2) + '</div>' +
+        '<div class="goal-lane-flag">' + flag + (bet && bet.pos === i ? ' · BET' : (pick && pick.pos === i && !bet ? ' · NEXT' : '')) + '</div>' +
+        '</div>';
+    }
+    return html;
+  }
+
+  function renderGoalWave(s) {
+    if (!s) return;
+    gwState = s;
+    const c = s.connected;
+    const st = s.status || 'idle';
+    const pill = $('gwPill');
+    pill.textContent = st === 'running' ? 'RUNNING' : (st === 'stopping' ? 'STOPPING' : (c ? 'READY' : 'OFFLINE'));
+    pill.className = 'pill' + (st === 'running' ? ' live' : (c ? '' : ' warn'));
+    $('gwWallet').textContent = s.balance != null ? fmt(s.balance) : '—';
+    const init = s.init || {};
+    $('gwLimits').textContent = 'min ' + (init.im != null ? init.im : 1) + ' · max ' + (init.am != null ? init.am : 2000) + ' · cap ' + (init.mwm != null ? init.mwm : 200000) + ' · fee ' + ((Number(init.dt) || 30) / 10).toFixed(1) + '%';
+    const stats = s.stats || {};
+    $('gwStats').textContent = 'bets ' + (stats.bets || 0) + ' · W/L ' + (stats.wins || 0) + '/' + (stats.losses || 0);
+    const pnl = Number(stats.pnl || 0);
+    const pnlEl = $('gwPnl');
+    pnlEl.textContent = (pnl >= 0 ? '+' : '-') + '৳' + Math.abs(pnl).toFixed(2);
+    pnlEl.className = 'goal-pnl' + (pnl > 0 ? ' good' : (pnl < 0 ? ' bad' : ''));
+    const r = s.round || {};
+    const staName = r.sta === 1 ? 'BETTING OPEN' : (r.sta === 2 ? 'SHOOT RESULT' : (r.sta === 3 ? 'SETTLED' : (r.sta === 4 ? 'NEXT WAVE / CASHOUT' : 'WAITING')));
+    const bet = r.bet;
+    const tl = Number(r.tl || 0);
+    $('gwRoundTitle').textContent = 'Round ' + (r.rbd || '—') + ' · ' + staName + (tl > 0 ? ' · ' + tl.toFixed(1) + 's' : '') + (bet ? ' · wave ' + bet.steps + '/' + bet.targetStep : '');
+    const cash = Number(r.cashout || 0);
+    $('gwMult').textContent = cash > 0 ? fmt(cash) : (bet ? 'open' : '—');
+    $('gwLanes').innerHTML = gwLanesHtml(s);
+    const np = r.nextPick;
+    $('gwRoundFoot').textContent = (bet
+      ? 'Bet ' + bet.brd + ' · stake ' + fmt(bet.stake) + ' · pick ' + (bet.pos != null ? ['L','M','R'][bet.pos] : '—') + ' · mult ' + Number(bet.mul || 0) + 'x · next ' + fmt(r.nextPayout || 0)
+      : (np ? 'Next pick: ' + np.label + ' · ' + (np.reason || '') : 'Kono active bet nei')) +
+      ' · lanes ' + ((r.laneRates || []).join('/') || '0/0/0') + '% saved · ' + (r.tbm ? '৳' + Number(r.tbm).toFixed(0) + ' total' : '');
+    const ai = s.ai || {};
+    const aiTxt = ai.hasKey
+      ? ('AI ' + (ai.lastModel || 'Gemini') + (ai.lastReason ? ' · "' + ai.lastReason + '"' : '') + (ai.lastError ? ' · fallback: ' + ai.lastError : ''))
+      : 'AI key set nei — AI Global mode smart fallback use korbe';
+    $('gwAiNote').textContent = aiTxt;
+    const hist = Array.isArray(s.history) ? s.history : [];
+    $('gwHist').innerHTML = hist.length
+      ? hist.slice(0, 12).map(h => '<div class="goal-hist-row"><span class="' + (h.won ? 'w' : 'l') + '">' + (h.won ? 'WIN' : 'LOSS') + '</span>' +
+          '<span>' + ((h.picks || []).map(p => ['L','M','R'][p] || '?').join('>') || '—') + ' · waves ' + (h.steps || 0) + '/' + (h.targetStep || 0) + '</span>' +
+          '<span>stake ' + Number(h.stake || 0).toFixed(2) + '</span>' +
+          '<span class="' + (Number(h.pnl) >= 0 ? 'w' : 'l') + '">' + (Number(h.pnl) >= 0 ? '+' : '') + Number(h.pnl || 0).toFixed(2) + '</span>' +
+          '<span>' + timeStr(h.at) + '</span></div>').join('')
+      : '<div class="goal-hist-row"><span>History ekhono khali</span></div>';
+    const logs = Array.isArray(s.logs) ? s.logs.slice(-14).reverse() : [];
+    $('gwLogs').innerHTML = logs.length
+      ? logs.map(l => '<div class="' + esc(l.level || '') + '">' + timeStr(l.at) + ' · ' + esc(l.msg || '') + '</div>').join('')
+      : '<div>Log ekhono khali</div>';
+    $('gwStart').disabled = st === 'running' || st === 'stopping';
+    $('gwStop').disabled = st !== 'running' && st !== 'stopping';
+    if (s.lastError && st !== 'running') hint($('gwHint'), s.lastError, 'bad');
+  }
+
+  async function refreshGoalWave() {
+    if (!gwOpen || gwBusy) return;
+    gwBusy = true;
+    try {
+      const r = await api('/api/goalwave/state');
+      if (r.json && r.json.state && gwOpen) {
+        renderGoalWave(r.json.state);
+        if (!gwFormInit) { gwFormInit = true; gwFillForm(r.json.state); }
+      }
+    } catch (e) { /* ignore */ } finally { gwBusy = false; }
+  }
+
+  function gwSetPoll(ms) {
+    if (gwPoll) clearInterval(gwPoll);
+    gwPoll = setInterval(refreshGoalWave, ms);
+  }
+
+  async function openGoalWave() {
+    const modal = $('goalWaveModal');
+    if (!modal) return;
+    modal.classList.remove('hidden');
+    gwOpen = true;
+    gwFormInit = false;
+    gwState = null;
+    $('gwPill').textContent = 'CONNECTING';
+    $('gwPill').className = 'pill';
+    hint($('gwHint'), 'Goal Wave connect hocche…', '');
+    $('gwLanes').innerHTML = '';
+    $('gwHist').innerHTML = '';
+    $('gwLogs').innerHTML = '';
+    gwSetPoll(450);
+    const r = await api('/api/goalwave/connect', {});
+    if (!gwOpen) return;
+    if (r.json && r.json.state) {
+      renderGoalWave(r.json.state);
+      if (!gwFormInit) { gwFormInit = true; gwFillForm(r.json.state); }
+    }
+    if (r.json && r.json.ok) hint($('gwHint'), '', '');
+    else hint($('gwHint'), (r.json && r.json.msg) || 'Goal Wave connect fail', 'bad');
+  }
+
+  async function closeGoalWave() {
+    const modal = $('goalWaveModal');
+    if (modal) modal.classList.add('hidden');
+    gwOpen = false;
+    gwFormInit = false;
+    if (gwPoll) { clearInterval(gwPoll); gwPoll = null; }
+    if (gwSettingsTimer) { clearTimeout(gwSettingsTimer); gwSettingsTimer = null; }
+    await api('/api/goalwave/close', {});
+  }
+
+  async function startGoalWave() {
+    if (!gwOpen) return;
+    $('gwStart').disabled = true;
+    hint($('gwHint'), 'Goal Wave bot start hocche…', '');
+    const body = gwFormValues();
+    const r = await api('/api/goalwave/start', body);
+    if (r.json && r.json.state) renderGoalWave(r.json.state);
+    if (r.json && r.json.ok) { hint($('gwHint'), r.json.msg || 'Goal Wave bot started', 'good'); gwSetPoll(300); }
+    else { hint($('gwHint'), (r.json && r.json.msg) || 'Goal Wave start fail', 'bad'); $('gwStart').disabled = false; }
+  }
+
+  async function stopGoalWave() {
+    hint($('gwHint'), 'Stop requested — active bet settle/cashout hobe…', '');
+    const r = await api('/api/goalwave/stop', {});
+    if (r.json && r.json.state) renderGoalWave(r.json.state);
+    gwSetPoll(450);
+  }
+
+  if ($('goalWaveBtn')) $('goalWaveBtn').addEventListener('click', () => openGoalWave());
+  if ($('gwClose')) $('gwClose').addEventListener('click', closeGoalWave);
+  if ($('goalWaveModal')) $('goalWaveModal').addEventListener('click', e => { if (e.target === $('goalWaveModal')) closeGoalWave(); });
+  if ($('gwStart')) $('gwStart').addEventListener('click', startGoalWave);
+  if ($('gwStop')) $('gwStop').addEventListener('click', stopGoalWave);
+  ['gwStrategy','gwStake','gwSide','gwCrowd','gwStep','gwSL','gwTP','gwMaxBets','gwFast'].forEach(id => {
+    const el = $(id);
+    if (!el) return;
+    el.addEventListener('change', gwPushSettings);
+    if (el.tagName === 'INPUT') el.addEventListener('input', gwPushSettings);
   });
 
   // local countdown smoothing between SSE pushes

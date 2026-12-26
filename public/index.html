@@ -175,6 +175,7 @@
     <div class="topbar-right">
       <button id="motoBtn" class="btn btn-ghost btn-sm" type="button" title="MotoRace live early result (BDT Game · read-only)">Moto Race</button>
       <button id="goalBtn" class="btn btn-ghost btn-sm hidden" type="button" title="Goal grid bot (BDT Game · TB_Chess 105)">Goal</button>
+      <button id="goalWaveBtn" class="btn btn-ghost btn-sm hidden" type="button" title="Goal Wave penalty ladder bot (BDT Game · TB_Chess 502)">Goal Wave</button>
       <button id="switchMarketBtn" class="btn btn-ghost btn-sm" type="button" title="Switch WinGo market (WinGo 30s / WinGo Original 902)">Market: WinGo 30s</button>
       <button id="soundToggleBtn" class="btn btn-ghost btn-sm" type="button" title="Toggle countdown sound">Sound: ON</button>
       <div class="status-pill" id="statusPill">
@@ -758,11 +759,18 @@
             <option value="4">4</option>
           </select>
         </label>
-        <label class="goal-field"><span>Steps</span>
+        <label class="goal-field"><span>Steps (Cashout)</span>
           <select id="goalSteps">
             <option value="0">Auto</option>
             <option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option>
             <option value="6">6</option><option value="7">7</option><option value="8">8</option><option value="9">9</option><option value="10">10</option>
+          </select>
+        </label>
+        <label class="goal-field"><span>Trend Prediction</span>
+          <select id="goalCrowd">
+            <option value="off">Off · history safety</option>
+            <option value="follow">Follow · last safe rows (trend)</option>
+            <option value="fade">Mirror · last goal rows (biporit)</option>
           </select>
         </label>
         <label class="goal-field"><span>Stop Loss (৳)</span><input id="goalSL" type="number" min="0" step="1" value="0"></label>
@@ -797,6 +805,101 @@
       <div class="goal-card">
         <div class="goal-label">BOT LOG</div>
         <div class="goal-logs" id="goalLogs"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Goal Wave penalty survival ladder bot (BDT Game · TB_Chess appid 502) -->
+<div id="goalWaveModal" class="goal-modal hidden">
+  <div class="goal-shell glass-panel">
+    <div class="goal-bar">
+      <div>
+        <div class="goal-title">Goal Wave <span class="goal-site">BDT Game</span></div>
+        <div class="goal-sub">TB_Chess 502 · L/M/R penalty survival · x1.5 per wave · fixed side + live crowd follow/fade</div>
+      </div>
+      <div class="goal-bar-actions">
+        <span class="pill" id="gwPill">CONNECTING</span>
+        <button id="gwClose" class="btn btn-danger btn-sm" type="button">Close</button>
+      </div>
+    </div>
+    <div class="goal-body">
+      <div class="goal-top">
+        <div class="goal-card">
+          <div class="goal-label">WALLET</div>
+          <div class="goal-wallet" id="gwWallet">৳0.00</div>
+          <div class="goal-limits" id="gwLimits">—</div>
+        </div>
+        <div class="goal-card">
+          <div class="goal-label">SESSION</div>
+          <div class="goal-stats" id="gwStats">bets 0 · W/L 0/0</div>
+          <div class="goal-pnl" id="gwPnl">৳0.00</div>
+        </div>
+      </div>
+      <div class="goal-controls">
+        <label class="goal-field"><span>Strategy</span>
+          <select id="gwStrategy">
+            <option value="ai">AI Global</option>
+            <option value="crowd">Live Crowd (bd)</option>
+            <option value="smart">Smart History</option>
+            <option value="random">Random</option>
+          </select>
+        </label>
+        <label class="goal-field"><span>Stake (৳)</span><input id="gwStake" type="number" min="1" step="1" value="1"></label>
+        <label class="goal-field"><span>Side (L / M / R)</span>
+          <select id="gwSide">
+            <option value="auto">Auto · strategy pick</option>
+            <option value="L">Left · L</option>
+            <option value="M">Middle · M</option>
+            <option value="R">Right · R</option>
+          </select>
+        </label>
+        <label class="goal-field"><span>Crowd (onek/olpo jon)</span>
+          <select id="gwCrowd">
+            <option value="off">Off</option>
+            <option value="follow">Follow · onek jon jai dik</option>
+            <option value="fade">Fade · biporit dik (olpo jon)</option>
+          </select>
+        </label>
+        <label class="goal-field"><span>Step (wave cashout)</span>
+          <select id="gwStep">
+            <option value="0">Auto</option>
+            <option value="1">1 wave</option><option value="2">2 waves</option><option value="3">3 waves</option><option value="4">4 waves</option>
+            <option value="5">5 waves</option><option value="6">6 waves</option><option value="7">7 waves</option><option value="8">8 waves</option>
+          </select>
+        </label>
+        <label class="goal-field"><span>Stop Loss (৳)</span><input id="gwSL" type="number" min="0" step="1" value="0"></label>
+        <label class="goal-field"><span>Take Profit (৳)</span><input id="gwTP" type="number" min="0" step="1" value="0"></label>
+        <label class="goal-field"><span>Max Bets</span><input id="gwMaxBets" type="number" min="0" step="1" value="0"></label>
+        <label class="goal-check"><input id="gwFast" type="checkbox" checked><span>Fast monitor · 70ms tick</span></label>
+      </div>
+      <div class="goal-actions">
+        <button id="gwStart" class="btn btn-primary btn-sm" type="button">Start Goal Wave bot</button>
+        <button id="gwStop" class="btn btn-danger btn-sm" type="button" disabled>Stop</button>
+        <span class="hint" id="gwHint"></span>
+      </div>
+      <div class="goal-card goal-round-card">
+        <div class="goal-round-head">
+          <div>
+            <div class="goal-label">CURRENT WAVE</div>
+            <div class="goal-round-title" id="gwRoundTitle">—</div>
+          </div>
+          <div class="goal-round-nums">
+            <div class="goal-label">CASHOUT</div>
+            <div class="goal-mult" id="gwMult">—</div>
+          </div>
+        </div>
+        <div class="goal-lanes" id="gwLanes"></div>
+        <div class="goal-round-foot" id="gwRoundFoot">—</div>
+      </div>
+      <div class="goal-note" id="gwAiNote">AI —</div>
+      <div class="goal-card">
+        <div class="goal-label">RECENT BETS</div>
+        <div class="goal-hist" id="gwHist"></div>
+      </div>
+      <div class="goal-card">
+        <div class="goal-label">BOT LOG</div>
+        <div class="goal-logs" id="gwLogs"></div>
       </div>
     </div>
   </div>
