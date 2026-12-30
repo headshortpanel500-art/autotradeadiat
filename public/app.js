@@ -770,6 +770,7 @@
       mode: $('cfgStrategy').value === 'less' ? 'bigsmall' : $('cfgMode').value,
       strategy: $('cfgStrategy').value,
       tbLeadMs: Number($('cfgTbLead') ? $('cfgTbLead').value : 1500),
+      demoMode: $('cfgDemoMode') ? $('cfgDemoMode').value === '1' : false,
       stopLoss: Number($('cfgStopLoss').value),
       stopProfit: Number($('cfgStopProfit').value),
       qxAsset: $('cfgQxAsset').value,
@@ -860,11 +861,35 @@
       pushSettings();
     });
   }
-  ['cfgAmount', 'cfgAvAmount', 'cfgMode', 'cfgStrategy', 'cfgTbLead', 'cfgStopLoss', 'cfgStopProfit', 'cfgAiKey', 'cfgQxAsset', 'cfgQxDuration', 'cfgQxFixedTime', 'cfgQxDemo'].forEach(id => {
+  ['cfgAmount', 'cfgAvAmount', 'cfgMode', 'cfgStrategy', 'cfgTbLead', 'cfgDemoMode', 'cfgStopLoss', 'cfgStopProfit', 'cfgAiKey', 'cfgQxAsset', 'cfgQxDuration', 'cfgQxFixedTime', 'cfgQxDemo'].forEach(id => {
     if (!$(id)) return;
     $(id).addEventListener('input', () => { settingsDirty = true; pushSettings(); });
     $(id).addEventListener('change', () => { settingsDirty = true; pushSettings(); });
   });
+  if ($('cfgDemoMode')) {
+    $('cfgDemoMode').addEventListener('change', () => {
+      if ($('demoBalWrap')) $('demoBalWrap').classList.toggle('hidden', $('cfgDemoMode').value !== '1');
+    });
+  }
+  async function setDemoBalance() {
+    const el = $('cfgDemoBalance');
+    if (!el) return;
+    const v = Number(el.value);
+    if (!Number.isFinite(v) || v < 0) return;
+    const r = await api('/api/settings', { demoBalance: v });
+    if (r.json && r.json.ok !== false) {
+      if (state) {
+        state.demo = Object.assign({}, state.demo || {}, { balance: Math.round(v * 100) / 100, mode: !!(state.settings && state.settings.demoMode) });
+      }
+      el.blur();
+    }
+  }
+  if ($('demoSetBtn')) $('demoSetBtn').addEventListener('click', setDemoBalance);
+  if ($('cfgDemoBalance')) {
+    $('cfgDemoBalance').addEventListener('keydown', e => {
+      if (e.key === 'Enter') { e.preventDefault(); setDemoBalance(); }
+    });
+  }
   if ($('cfgStrategy')) {
     $('cfgStrategy').addEventListener('change', () => {
       const lessSel = $('cfgStrategy').value === 'less';
@@ -1028,19 +1053,26 @@
     }
 
     // wallets (number animation omitted: direct set for accuracy)
+    const demoOn = !isQx && !isAv && !!(s.settings && s.settings.demoMode === true);
+    const demoBal = s.demo ? (Number(s.demo.balance) || 0) : 0;
     $('mainBalance').textContent = isQx ? ('$' + (Number(s.wallets.main) || 0).toFixed(2)) : fmt(s.wallets.main);
-    $('playBalance').textContent = isQx ? ('$' + (Number(s.wallets.play) || 0).toFixed(2)) : fmt(s.wallets.play);
+    $('playBalance').textContent = isQx ? ('$' + (Number(s.wallets.play) || 0).toFixed(2)) : fmt(demoOn ? demoBal : s.wallets.play);
     const tbMode = (s.game && s.game.provider === 'tb902');
     $('playWalletSub').textContent = isQx
       ? ('Quotex ' + (qs.demo !== false ? 'Demo' : 'Live') + ' balance · $' + (Number(qs.demoBalance) || 0).toFixed(2) + ' demo / $' + (Number(qs.liveBalance) || 0).toFixed(2) + ' live')
-      : (isAv ? 'Used for Aviator bets (Spribe)' : (tbMode ? 'WinGo Original (902) wallet' : 'Used for WinGo 30s bets'));
-    $('playWalletTag').textContent = isQx ? 'QUOTEX' : (isAv ? 'AVIATOR' : (tbMode ? 'ORIGINAL' : 'LOTTERY'));
-    $('syncBtn').disabled = tbMode || bgd || isQx;
+      : (demoOn ? 'Demo balance · test only (no real bet) · editable in Execution Desk'
+        : (isAv ? 'Used for Aviator bets (Spribe)' : (tbMode ? 'WinGo Original (902) wallet' : 'Used for WinGo 30s bets')));
+    $('playWalletTag').textContent = isQx ? 'QUOTEX' : (isAv ? 'AVIATOR' : (demoOn ? 'DEMO' : (tbMode ? 'ORIGINAL' : 'LOTTERY')));
+    $('playWalletTag').classList.toggle('demo', demoOn);
+    $('syncBtn').disabled = tbMode || bgd || isQx || demoOn;
     $('syncBtn').title = bgd ? 'BGD88 has one SAFE_BOX wallet — top up there directly'
-      : (isQx ? 'Quotex demo/live wallet switches with the Quotex Account setting' : (tbMode ? 'Original WinGo is funded inside HGNICE — use the site wallet transfer' : ''));
+      : (isQx ? 'Quotex demo/live wallet switches with the Quotex Account setting' : (demoOn ? 'Demo mode is on — the demo balance is edited in Execution Desk' : (tbMode ? 'Original WinGo is funded inside HGNICE — use the site wallet transfer' : '')));
 
     // show the right execution fields for the chosen market
     document.querySelectorAll('.wg-field').forEach(el => el.classList.toggle('hidden', isAv || isQx));
+    const wrapDemo = settingsDirty && $('cfgDemoMode') ? $('cfgDemoMode').value === '1' : !!(s.settings && s.settings.demoMode === true);
+    if ($('demoBalWrap')) $('demoBalWrap').classList.toggle('hidden', isAv || isQx || !wrapDemo);
+    if ($('cfgDemoBalance') && document.activeElement !== $('cfgDemoBalance')) $('cfgDemoBalance').value = demoBal;
     document.querySelectorAll('.av-field').forEach(el => el.classList.toggle('hidden', !isAv));
     document.querySelectorAll('.qx-field').forEach(el => el.classList.toggle('hidden', !isQx));
     if ($('stakeLabel')) $('stakeLabel').textContent = isQx ? 'Base Stake ($)' : 'Base Stake (৳)';
@@ -1064,6 +1096,7 @@
         const hasOpt = Array.from($('cfgTbLead').options).some(o => o.value === lead);
         $('cfgTbLead').value = hasOpt ? lead : '1500';
       }
+      if ($('cfgDemoMode')) $('cfgDemoMode').value = s.settings.demoMode === true ? '1' : '0';
       $('cfgStopLoss').value = s.settings.stopLoss;
       $('cfgStopProfit').value = s.settings.stopProfit;
       const qxAssetEl = $('cfgQxAsset');
@@ -1093,7 +1126,7 @@
       ? ('QUOTEX · ' + qs.asset + ' · ' + (stratRaw === 'autopilot' ? 'AI AUTO' : qxExpNow) + ' · ' + (qs.demo !== false ? 'DEMO' : 'LIVE') + ' · ' + stratTxt)
       : (isAv
         ? ('AVIATOR · SMART ' + AV_RISK[avSettingsRisk].label + ' (≤' + AV_RISK[avSettingsRisk].cap.toFixed(2) + 'x) · ৳' + Number(s.settings.avAmount || 10))
-        : (stratTxt + ' · ' + famTxt));
+        : (stratTxt + ' · ' + famTxt + (demoOn ? ' · DEMO' : '')));
 
     // active game + connection state
     const g = s.game || {};

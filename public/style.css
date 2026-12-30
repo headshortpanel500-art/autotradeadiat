@@ -1904,3 +1904,11 @@ button, .btn, .gp-opt, .site-opt span { touch-action: manipulation; }
   .tb-total-amt { font-size: 11px; }
   .tb-total-name { font-size: 8.5px; }
 }
+
+/* ==================== DEMO BALANCE (WinGo paper wallet) ==================== */
+.demo-bal-row { display: flex; gap: 7px; align-items: stretch; }
+.demo-bal-row input { flex: 1 1 auto; min-width: 0; }
+.demo-bal-row .btn { flex: 0 0 auto; height: 42px; padding: 0 18px; border-color: rgba(250,204,21,.45); color: #fde68a; background: rgba(250,204,21,.1); }
+.demo-bal-row .btn:hover:not(:disabled) { background: rgba(250,204,21,.18); border-color: rgba(250,204,21,.7); }
+#demoBalWrap .field-label { color: #fde68a; }
+.wallet-tag.demo { background: rgba(250,204,21,.16); color: #fde68a; border-color: rgba(250,204,21,.45); }
