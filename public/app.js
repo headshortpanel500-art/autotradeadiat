@@ -767,7 +767,7 @@
       amount: Number($('cfgAmount').value),
       avAmount: Number($('cfgAvAmount').value),
       avRisk: $('cfgAvRisk').value || 'mid',
-      mode: $('cfgMode').value,
+      mode: $('cfgStrategy').value === 'less' ? 'bigsmall' : $('cfgMode').value,
       strategy: $('cfgStrategy').value,
       tbLeadMs: Number($('cfgTbLead') ? $('cfgTbLead').value : 1500),
       stopLoss: Number($('cfgStopLoss').value),
@@ -865,6 +865,16 @@
     $(id).addEventListener('input', () => { settingsDirty = true; pushSettings(); });
     $(id).addEventListener('change', () => { settingsDirty = true; pushSettings(); });
   });
+  if ($('cfgStrategy')) {
+    $('cfgStrategy').addEventListener('change', () => {
+      const lessSel = $('cfgStrategy').value === 'less';
+      if (lessSel && $('cfgMode')) $('cfgMode').value = 'bigsmall';
+      if ($('cfgMode')) {
+        $('cfgMode').disabled = lessSel;
+        $('cfgMode').title = lessSel ? 'Less-money strategy trades BIG/SMALL only' : '';
+      }
+    });
+  }
   if ($('qxManualAmount')) {
     $('qxManualAmount').addEventListener('input', () => { $('qxManualAmount').dataset.touched = '1'; });
   }
@@ -1044,8 +1054,11 @@
       $('cfgAmount').value = s.settings.amount;
       $('cfgAvAmount').value = s.settings.avAmount != null ? s.settings.avAmount : 10;
       markRiskButtons(s.settings.avRisk || 'mid');
-      $('cfgMode').value = s.settings.mode;
-      $('cfgStrategy').value = s.settings.strategy || 'smart';
+      const stratVal = s.settings.strategy || 'smart';
+      $('cfgStrategy').value = stratVal;
+      $('cfgMode').value = stratVal === 'less' ? 'bigsmall' : s.settings.mode;
+      $('cfgMode').disabled = stratVal === 'less';
+      $('cfgMode').title = stratVal === 'less' ? 'Less-money strategy trades BIG/SMALL only' : '';
       if ($('cfgTbLead')) {
         const lead = String(Math.round(Number(s.settings.tbLeadMs) || 1500));
         const hasOpt = Array.from($('cfgTbLead').options).some(o => o.value === lead);
@@ -1116,7 +1129,7 @@
         : (stratRaw === 'ai'
           ? 'AI trade · Gemini reads the draws, balance and risk limits, skips weak rounds · engine enforces SL/TP · ' + gameShort
           : (stratRaw === 'less'
-            ? 'One bet per round · LESS money side at final call (' + ((Number(s.settings.tbLeadMs) || 1500) / 1000) + 's before close) · loss double 1x → 2x → 4x → 8x → 16x → 32x · ' + gameShort
+            ? 'One bet per round · BIG/SMALL only · LESS money side at final call (' + ((Number(s.settings.tbLeadMs) || 1500) / 1000) + 's before close) · loss double 1x → 2x → 4x → 8x → 16x → 32x · ' + gameShort
             : (stratRaw === 'random'
               ? 'One bet per round · fully random side every round (no zigzag guard) · double stake 1x → 2x → 4x → 8x → 16x → 32x → 64x · ' + gameShort
               : 'One bet per round · follow last result · double stake 1x → 2x → 4x → 8x → 16x → zigzag guard (trend confirm or 5 min) → 32x → 64x · ' + gameShort))))) : '');
@@ -1189,7 +1202,7 @@
       const phaseTxt = (s.settings.strategy || 'smart') === 'smart'
         ? (isQx ? 'follow last candle · loss double ladder ' + ladQx : 'follow last result')
         : ((s.settings.strategy || '') === 'less'
-          ? 'less-money side · last moment before close (' + ((Number(s.settings.tbLeadMs) || 1500) / 1000) + 's) · 2x after loss'
+          ? 'BIG/SMALL only · less-money side · last moment before close (' + ((Number(s.settings.tbLeadMs) || 1500) / 1000) + 's) · 2x after loss'
           : 'fully random every round · no guard');
       const lad = Array.isArray(sm.ladder) ? sm.ladder.join(' → ') : '1x → 2x → 4x → 8x → 16x → 32x → 64x';
       stripEl.innerHTML = '<span class="tag">' + (running ? ((s.settings.strategy || '') === 'less' ? 'LESS MONEY' : 'FOLLOWING') : 'READY') + '</span><span>Next bet: <b class="' + mulCls + '">' + mul + 'x · ' + fmt(sm.nextAmount != null ? sm.nextAmount : s.settings.amount) + '</b> (' + phaseTxt + ')' +
@@ -1412,16 +1425,16 @@
         const sA = tot.small ? Number(tot.small.amount) || 0 : 0;
         const colorLess = gA !== rA ? (gA < rA ? 'Green' : 'Red') : '';
         const bsLess = bA !== sA ? (bA < sA ? 'Big' : 'Small') : '';
+        const stratLess = (s.settings && s.settings.strategy) === 'less';
         ['Green', 'Violet', 'Red', 'Big', 'Small'].forEach(k => {
           const card = $('tbCard' + k);
-          if (card) card.classList.toggle('less', k === colorLess || k === bsLess);
+          if (card) card.classList.toggle('less', stratLess ? (k === bsLess) : (k === colorLess || k === bsLess));
         });
         if ($('tbLessNote')) {
-          const mode = (s.settings && s.settings.mode) === 'color' ? 'color' : 'bigsmall';
+          const mode = stratLess ? 'bigsmall' : ((s.settings && s.settings.mode) === 'color' ? 'color' : 'bigsmall');
           const lessLbl = mode === 'color' ? colorLess : bsLess;
-          const strat = (s.settings && s.settings.strategy) === 'less';
-          $('tbLessNote').textContent = (strat ? 'Less-money strategy · final-call side: ' : 'Less money: ') +
-            (lessLbl ? lessLbl.toUpperCase() : 'tie') + (strat ? ' (waits till last moment)' : '');
+          $('tbLessNote').textContent = (stratLess ? 'Less-money strategy · BIG/SMALL only · final-call side: ' : 'Less money: ') +
+            (lessLbl ? lessLbl.toUpperCase() : 'tie') + (stratLess ? ' (waits till last moment)' : '');
         }
       }
     }
