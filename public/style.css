@@ -1912,3 +1912,15 @@ button, .btn, .gp-opt, .site-opt span { touch-action: manipulation; }
 .demo-bal-row .btn:hover:not(:disabled) { background: rgba(250,204,21,.18); border-color: rgba(250,204,21,.7); }
 #demoBalWrap .field-label { color: #fde68a; }
 .wallet-tag.demo { background: rgba(250,204,21,.16); color: #fde68a; border-color: rgba(250,204,21,.45); }
+.demo-wallet-card { border-color: rgba(250,204,21,.22); }
+.demo-wallet-card.on { border-color: rgba(250,204,21,.65); box-shadow: 0 0 0 1px rgba(250,204,21,.35), 0 0 22px -8px rgba(250,204,21,.45); }
+.demo-wallet-edit { display: flex; align-items: center; gap: 6px; }
+.demo-wallet-cur { font-size: 20px; font-weight: 700; color: #fde68a; flex: 0 0 auto; }
+.demo-wallet-edit input { flex: 1 1 auto; min-width: 0; height: 38px; padding: 0 10px; font-size: 19px; font-family: var(--font-mono); font-weight: 700; color: #fef3c7; background: rgba(250,204,21,.07); border: 1px solid rgba(250,204,21,.3); border-radius: 10px; }
+.demo-wallet-edit input:focus { border-color: rgba(250,204,21,.75); box-shadow: 0 0 0 2px rgba(250,204,21,.15); }
+.demo-set-btn { height: 38px; padding: 0 12px; border-color: rgba(250,204,21,.45); color: #fde68a; background: rgba(250,204,21,.1); }
+.demo-mode-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.demo-mode-btn { height: 30px; border-radius: 999px; border: 1px solid rgba(255,255,255,.14); background: rgba(255,255,255,.04); color: rgba(226,232,240,.7); font-family: var(--font-sans); font-size: 9.5px; font-weight: 800; letter-spacing: .06em; cursor: pointer; }
+.demo-mode-btn.active { border-color: rgba(250,204,21,.7); background: rgba(250,204,21,.18); color: #fde68a; box-shadow: inset 0 1px 0 rgba(255,255,255,.15); }
+#demoLiveBtn.active { border-color: rgba(52,211,153,.65); background: rgba(16,185,129,.16); color: #6ee7b7; }
+.trade-demo { display: inline-block; padding: 1px 5px; border-radius: 5px; font-size: 8.5px; font-weight: 800; letter-spacing: .06em; color: #fde68a; background: rgba(250,204,21,.16); border: 1px solid rgba(250,204,21,.45); vertical-align: middle; }

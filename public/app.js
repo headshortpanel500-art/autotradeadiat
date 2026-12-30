@@ -871,18 +871,30 @@
       if ($('demoBalWrap')) $('demoBalWrap').classList.toggle('hidden', $('cfgDemoMode').value !== '1');
     });
   }
-  async function setDemoBalance() {
-    const el = $('cfgDemoBalance');
-    if (!el) return;
-    const v = Number(el.value);
+  async function applyDemoBalance(v, el) {
     if (!Number.isFinite(v) || v < 0) return;
     const r = await api('/api/settings', { demoBalance: v });
     if (r.json && r.json.ok !== false) {
       if (state) {
         state.demo = Object.assign({}, state.demo || {}, { balance: Math.round(v * 100) / 100, mode: !!(state.settings && state.settings.demoMode) });
+        renderState(state);
       }
-      el.blur();
+      if (el) el.blur();
     }
+  }
+  async function applyDemoMode(on) {
+    const r = await api('/api/settings', { demoMode: !!on });
+    if (r.json && r.json.ok !== false && state) {
+      state.settings = Object.assign({}, state.settings || {}, { demoMode: !!on });
+      state.demo = Object.assign({}, state.demo || {}, { mode: !!on });
+      if ($('cfgDemoMode')) $('cfgDemoMode').value = on ? '1' : '0';
+      renderState(state);
+    }
+  }
+  async function setDemoBalance() {
+    const el = $('cfgDemoBalance');
+    if (!el) return;
+    await applyDemoBalance(Number(el.value), el);
   }
   if ($('demoSetBtn')) $('demoSetBtn').addEventListener('click', setDemoBalance);
   if ($('cfgDemoBalance')) {
@@ -890,6 +902,20 @@
       if (e.key === 'Enter') { e.preventDefault(); setDemoBalance(); }
     });
   }
+  // Demo Wallet card (top of the dashboard): edit balance + LIVE/DEMO toggle in one place
+  if ($('demoBalanceSetBtn')) {
+    $('demoBalanceSetBtn').addEventListener('click', () => {
+      const el = $('demoBalanceInput');
+      if (el) applyDemoBalance(Number(el.value), el);
+    });
+  }
+  if ($('demoBalanceInput')) {
+    $('demoBalanceInput').addEventListener('keydown', e => {
+      if (e.key === 'Enter') { e.preventDefault(); const el = $('demoBalanceInput'); applyDemoBalance(Number(el.value), el); }
+    });
+  }
+  if ($('demoLiveBtn')) $('demoLiveBtn').addEventListener('click', () => applyDemoMode(false));
+  if ($('demoTradeBtn')) $('demoTradeBtn').addEventListener('click', () => applyDemoMode(true));
   if ($('cfgStrategy')) {
     $('cfgStrategy').addEventListener('change', () => {
       const lessSel = $('cfgStrategy').value === 'less';
@@ -1064,6 +1090,21 @@
         : (isAv ? 'Used for Aviator bets (Spribe)' : (tbMode ? 'WinGo Original (902) wallet' : 'Used for WinGo 30s bets')));
     $('playWalletTag').textContent = isQx ? 'QUOTEX' : (isAv ? 'AVIATOR' : (demoOn ? 'DEMO' : (tbMode ? 'ORIGINAL' : 'LOTTERY')));
     $('playWalletTag').classList.toggle('demo', demoOn);
+    // Demo Wallet card
+    if ($('demoWalletCard')) $('demoWalletCard').classList.toggle('on', demoOn);
+    if ($('demoWalletTag')) $('demoWalletTag').textContent = demoOn ? 'DEMO ON' : 'TEST · OFF';
+    if ($('demoLiveBtn')) $('demoLiveBtn').classList.toggle('active', !demoOn);
+    if ($('demoTradeBtn')) $('demoTradeBtn').classList.toggle('active', demoOn);
+    if ($('demoBalanceInput') && document.activeElement !== $('demoBalanceInput')) $('demoBalanceInput').value = demoBal;
+    if ($('demoWalletSub')) {
+      const dTrades = (s.trades || []).filter(t => t && t.demo && (t.status === 'won' || t.status === 'lost'));
+      const dWins = dTrades.filter(t => t.status === 'won').length;
+      const dLoss = dTrades.length - dWins;
+      const dAcc = dTrades.length ? Math.round((dWins / dTrades.length) * 100) : 0;
+      $('demoWalletSub').textContent = demoOn
+        ? ('Demo trade ' + dWins + 'W/' + dLoss + 'L · accuracy ' + dAcc + '% · test only, real bet jay na')
+        : 'Balance edit koro · DEMO TRADE select koro · real bet jay na';
+    }
     $('syncBtn').disabled = tbMode || bgd || isQx || demoOn;
     $('syncBtn').title = bgd ? 'BGD88 has one SAFE_BOX wallet — top up there directly'
       : (isQx ? 'Quotex demo/live wallet switches with the Quotex Account setting' : (demoOn ? 'Demo mode is on — the demo balance is edited in Execution Desk' : (tbMode ? 'Original WinGo is funded inside HGNICE — use the site wallet transfer' : '')));
@@ -1410,8 +1451,8 @@
         const stateTxt = t.status === 'pending' ? 'pending' : (t.status === 'won' ? 'win' : (t.status === 'lost' ? 'loss' : t.status));
         return '<div class="trade ' + t.status + '">' +
           '<div class="trade-side ' + sideCls + '">' + (t.label || t.side || '—') + '</div>' +
-          '<div class="trade-mid"><div class="trade-title">#' + String(t.issueNumber || '').slice(-4) + ' · ' + fmt(t.amount) + (t.multiplier > 1 ? ' · ' + t.multiplier + 'x' : '') + numTxt + '</div>' +
-          '<div class="trade-sub">' + timeStr(t.placedAt) + (t.orderNo ? ' · ' + String(t.orderNo).slice(-8) : '') + '</div></div>' +
+          '<div class="trade-mid"><div class="trade-title">' + (t.demo ? '<span class="trade-demo">DEMO</span> ' : '') + '#' + String(t.issueNumber || '').slice(-4) + ' · ' + fmt(t.amount) + (t.multiplier > 1 ? ' · ' + t.multiplier + 'x' : '') + numTxt + '</div>' +
+          '<div class="trade-sub">' + timeStr(t.placedAt) + (t.demo ? ' · simulated' : (t.orderNo ? ' · ' + String(t.orderNo).slice(-8) : '')) + '</div></div>' +
           '<div class="trade-right"><div class="trade-pnl ' + pnlCls + '">' + pnlTxt + '</div><div class="trade-state">' + stateTxt + '</div></div></div>';
       }).join('');
     } else {
