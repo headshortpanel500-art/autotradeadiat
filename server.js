@@ -959,11 +959,11 @@ const LIVE_TOOLS = [{
     },
     {
       name: 'set_strategy',
-      description: 'Switch the trading strategy: smart (follow last result), random (random side every round), ai (Gemini trade), or on Quotex autopilot (AI scans markets, changes market, picks expiry + side + stake itself from balance & target profit). Use when the user says "random koro", "smart follow e dao", "AI trade on koro", "autopilot koro".',
+      description: 'Switch the trading strategy: smart (follow last result), random (random side every round), ai (Gemini trade), less (WinGo 902 less-money crowd: last-moment entry on the side with less money, 2x after loss), or on Quotex autopilot (AI scans markets, changes market, picks expiry + side + stake itself from balance & target profit). Use when the user says "random koro", "smart follow e dao", "AI trade on koro", "autopilot koro", "kom taka wala side e dao / less money koro".',
       parameters: {
         type: 'OBJECT',
         properties: {
-          strategy: { type: 'STRING', enum: ['smart', 'random', 'ai', 'autopilot'], description: 'smart, random, ai or autopilot (Quotex only)' }
+          strategy: { type: 'STRING', enum: ['smart', 'random', 'ai', 'less', 'autopilot'], description: 'smart, random, ai, less (WinGo 902 less-money) or autopilot (Quotex only)' }
         },
         required: ['strategy']
       }
@@ -1268,12 +1268,16 @@ async function runLiveTool(eng, name, args) {
   }
   if (name === 'get_trading_status') return liveTradingStatus(eng);
   if (name === 'set_strategy') {
-    const strategy = String(a.strategy || '').trim().toLowerCase();
-    if (!['smart', 'random', 'ai', 'autopilot'].includes(strategy)) {
-      return { ok: false, error: 'Strategy must be smart, random, ai or autopilot' };
+    let strategy = String(a.strategy || '').trim().toLowerCase();
+    if (['less_money', 'lessmoney', 'komtaka', 'less-money'].includes(strategy)) strategy = 'less';
+    if (!['smart', 'random', 'ai', 'less', 'autopilot'].includes(strategy)) {
+      return { ok: false, error: 'Strategy must be smart, random, ai, less or autopilot' };
     }
     if (strategy === 'autopilot' && eng.provider() !== 'quotex') {
       return { ok: false, error: 'AI Autopilot is available on Quotex only' };
+    }
+    if (strategy === 'less' && eng.provider() !== 'tb902') {
+      return { ok: false, error: 'Less-money crowd strategy is WinGo 902 only — switch market to WinGo Original 902 first' };
     }
     if ((strategy === 'ai' || strategy === 'autopilot') && eng.provider() !== 'aviator' && !eng.aiTrader().hasKey()) {
       return { ok: false, error: 'AI strategy needs a Gemini API key stored on this account' };

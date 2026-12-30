@@ -1870,3 +1870,37 @@ button, .btn, .gp-opt, .site-opt span { touch-action: manipulation; }
   .gp-opt .gp-tag { font-size: 8px; margin-top: 2px; }
   .gp-thumb { aspect-ratio: 16 / 9; margin-bottom: 5px; }
 }
+
+/* ==================== WINGO 902 LIVE BET TOTALS ==================== */
+.tb-totals { margin-top: 10px; padding: 9px 10px 8px; border-radius: 12px; border: 1px solid rgba(255,255,255,.08); background: rgba(255,255,255,.035); display: flex; flex-direction: column; gap: 6px; }
+.tb-totals.hidden { display: none; }
+.tb-totals-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 10px; letter-spacing: .04em; text-transform: uppercase; color: rgba(226,232,240,.62); }
+.tb-totals-title { font-weight: 700; }
+.tb-totals-total { font-variant-numeric: tabular-nums; color: rgba(226,232,240,.85); }
+.tb-total-row { display: grid; gap: 6px; }
+.tb-total-row.cols3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.tb-total-row.cols2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.tb-total-card { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 5px 5px; border-radius: 10px; border: 1px solid rgba(255,255,255,.09); background: rgba(15,23,42,.42); min-width: 0; }
+.tb-total-name { font-size: 9.5px; font-weight: 800; letter-spacing: .08em; color: rgba(226,232,240,.82); }
+.tb-total-card.green { border-color: rgba(52,211,153,.45); background: rgba(16,185,129,.12); }
+.tb-total-card.green .tb-total-name { color: #34d399; }
+.tb-total-card.violet { border-color: rgba(168,85,247,.45); background: rgba(168,85,247,.12); }
+.tb-total-card.violet .tb-total-name { color: #c084fc; }
+.tb-total-card.red { border-color: rgba(251,113,133,.45); background: rgba(244,63,94,.12); }
+.tb-total-card.red .tb-total-name { color: #fb7185; }
+.tb-total-card.big { border-color: rgba(249,115,22,.45); background: rgba(249,115,22,.12); }
+.tb-total-card.big .tb-total-name { color: #fb923c; }
+.tb-total-card.small { border-color: rgba(56,189,248,.45); background: rgba(56,189,248,.12); }
+.tb-total-card.small .tb-total-name { color: #38bdf8; }
+.tb-total-amt { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 700; color: #f8fafc; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tb-coin { width: 11px; height: 11px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fde68a, #f59e0b 60%, #b45309); box-shadow: 0 0 0 1px rgba(255,255,255,.16); display: inline-block; flex: 0 0 auto; }
+.tb-total-players { display: inline-flex; align-items: center; gap: 3px; font-size: 10px; color: rgba(226,232,240,.68); font-variant-numeric: tabular-nums; }
+.tb-total-players svg { width: 10px; height: 10px; fill: currentColor; opacity: .8; }
+.tb-total-card.less { box-shadow: 0 0 0 1px rgba(250,204,21,.75), 0 0 10px rgba(250,204,21,.18); }
+.tb-total-card.less::after { content: "LESS"; position: absolute; top: -7px; right: 5px; padding: 1px 5px; border-radius: 999px; font-size: 7.5px; font-weight: 800; letter-spacing: .06em; background: #facc15; color: #1e293b; }
+.tb-totals-note { font-size: 10px; color: rgba(226,232,240,.6); text-align: right; }
+@media (max-width: 420px) {
+  .tb-total-card { padding: 5px 4px 4px; }
+  .tb-total-amt { font-size: 11px; }
+  .tb-total-name { font-size: 8.5px; }
+}

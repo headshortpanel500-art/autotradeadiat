@@ -221,6 +221,42 @@
           <div class="round-note" id="lastResultStrip"></div>
         </div>
       </div>
+      <div class="tb-totals hidden" id="tbTotals">
+        <div class="tb-totals-head">
+          <span class="tb-totals-title">Live Bet Amounts · WinGo 902</span>
+          <span class="tb-totals-total" id="tbTotalLine">৳0 · 0 players</span>
+        </div>
+        <div class="tb-total-row cols3">
+          <div class="tb-total-card green" id="tbCardGreen">
+            <span class="tb-total-name">GREEN</span>
+            <span class="tb-total-amt"><i class="tb-coin"></i><b id="tbGreenAmt">0</b></span>
+            <span class="tb-total-players"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12a4.5 4.5 0 1 0-4.5-4.5A4.5 4.5 0 0 0 12 12Zm0 2c-4 0-7 2-7 5v1h14v-1c0-3-3-5-7-5Z"/></svg><b id="tbGreenPlayers">0</b></span>
+          </div>
+          <div class="tb-total-card violet" id="tbCardViolet">
+            <span class="tb-total-name">VIOLET</span>
+            <span class="tb-total-amt"><i class="tb-coin"></i><b id="tbVioletAmt">0</b></span>
+            <span class="tb-total-players"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12a4.5 4.5 0 1 0-4.5-4.5A4.5 4.5 0 0 0 12 12Zm0 2c-4 0-7 2-7 5v1h14v-1c0-3-3-5-7-5Z"/></svg><b id="tbVioletPlayers">0</b></span>
+          </div>
+          <div class="tb-total-card red" id="tbCardRed">
+            <span class="tb-total-name">RED</span>
+            <span class="tb-total-amt"><i class="tb-coin"></i><b id="tbRedAmt">0</b></span>
+            <span class="tb-total-players"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12a4.5 4.5 0 1 0-4.5-4.5A4.5 4.5 0 0 0 12 12Zm0 2c-4 0-7 2-7 5v1h14v-1c0-3-3-5-7-5Z"/></svg><b id="tbRedPlayers">0</b></span>
+          </div>
+        </div>
+        <div class="tb-total-row cols2">
+          <div class="tb-total-card big" id="tbCardBig">
+            <span class="tb-total-name">BIG</span>
+            <span class="tb-total-amt"><i class="tb-coin"></i><b id="tbBigAmt">0</b></span>
+            <span class="tb-total-players"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12a4.5 4.5 0 1 0-4.5-4.5A4.5 4.5 0 0 0 12 12Zm0 2c-4 0-7 2-7 5v1h14v-1c0-3-3-5-7-5Z"/></svg><b id="tbBigPlayers">0</b></span>
+          </div>
+          <div class="tb-total-card small" id="tbCardSmall">
+            <span class="tb-total-name">SMALL</span>
+            <span class="tb-total-amt"><i class="tb-coin"></i><b id="tbSmallAmt">0</b></span>
+            <span class="tb-total-players"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12a4.5 4.5 0 1 0-4.5-4.5A4.5 4.5 0 0 0 12 12Zm0 2c-4 0-7 2-7 5v1h14v-1c0-3-3-5-7-5Z"/></svg><b id="tbSmallPlayers">0</b></span>
+          </div>
+        </div>
+        <div class="tb-totals-note" id="tbLessNote">Less money: —</div>
+      </div>
     </div>
 
     <!-- Account & VIP Card -->
@@ -481,7 +517,17 @@
               <option value="smart">Smart follow · follow last direction · loss hole next stake double: 1× → 2× → 4× → 8× … (win resets to 1×) · WinGo zigzag guard after 5 losses</option>
               <option value="random">Random side · fully random each round (no zigzag guard) · 1× → 2× → 4× → 8× → 16× → 32× → 64×</option>
               <option value="ai">AI trade · Gemini reads market + balance, bets only on strong chance</option>
+              <option value="less">Less Money Crowd (WinGo 902) · je side e KOM taka uthse oi side e trade · round close er kichu khon age (last moment) fast place · loss hole stake 2× (1× → 2× → 4× → 8× …)</option>
               <option value="autopilot">AI Autopilot (Quotex) · AI scans markets, changes market, picks expiry + CALL/PUT + stake from balance &amp; target profit</option>
+            </select>
+          </label>
+          <label class="field wg-field" id="tbLeadWrap">
+            <span class="field-label">Less-money entry time <span class="field-hint">close er koto age place korbe</span></span>
+            <select id="cfgTbLead">
+              <option value="1000">1.0s before close — fastest</option>
+              <option value="1500">1.5s before close — default</option>
+              <option value="2000">2.0s before close — safer</option>
+              <option value="3000">3.0s before close — safest</option>
             </select>
           </label>
           <label class="field span2 ai-key-field" id="aiKeyWrap">
