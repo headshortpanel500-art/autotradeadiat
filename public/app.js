@@ -906,6 +906,7 @@
         $('cfgMode').disabled = lessSel;
         $('cfgMode').title = lessSel ? 'Less-money strategy trades BIG/SMALL only' : '';
       }
+      if ($('tbLeadWrap')) $('tbLeadWrap').classList.toggle('hidden', !lessSel);
     });
   }
   if ($('qxManualAmount')) {
@@ -1111,6 +1112,7 @@
       $('cfgMode').value = stratVal === 'less' ? 'bigsmall' : s.settings.mode;
       $('cfgMode').disabled = stratVal === 'less';
       $('cfgMode').title = stratVal === 'less' ? 'Less-money strategy trades BIG/SMALL only' : '';
+      if ($('tbLeadWrap')) $('tbLeadWrap').classList.toggle('hidden', stratVal !== 'less');
       if ($('cfgTbLead')) {
         const lead = String(Math.round(Number(s.settings.tbLeadMs) || 1500));
         const hasOpt = Array.from($('cfgTbLead').options).some(o => o.value === lead);
@@ -1259,7 +1261,7 @@
         : (stratNow === 'less'
           ? 'BIG/SMALL only · less-money side · last moment before close (' + ((Number(s.settings.tbLeadMs) || 1500) / 1000) + 's) · 2x after loss'
           : (stratNow === 'nova'
-            ? ('adiat-ai HTML signal' + (sm.nova && sm.nova.signal ? ' · ' + sm.nova.signal + ' · stage ' + sm.nova.stage + ' (' + (sm.nova.multLabel || (sm.nova.mult + 'x')) + ')' + (sm.nova.period ? ' · period ' + sm.nova.period : '') : ' · waiting for HTML signal'))
+            ? ((sm.nova && sm.nova.source === 'html' ? 'adiat-ai HTML signal' : 'NOVA signal') + (sm.nova && sm.nova.signal ? ' · ' + sm.nova.signal + ' · stage ' + sm.nova.stage + ' (' + (sm.nova.multLabel || (sm.nova.mult + 'x')) + ')' + (sm.nova.period ? ' · period ' + sm.nova.period : '') : ' · waiting for result'))
             : 'fully random every round · no guard'));
       const lad = Array.isArray(sm.ladder) ? sm.ladder.join(' → ') : '1x → 2x → 4x → 8x → 16x → 32x → 64x';
       stripEl.innerHTML = '<span class="tag">' + (running ? (stratNow === 'less' ? 'LESS MONEY' : (stratNow === 'nova' ? 'NOVA STAGE' : 'FOLLOWING')) : 'READY') + '</span><span>Next bet: <b class="' + mulCls + '">' + mul + 'x · ' + fmt(sm.nextAmount != null ? sm.nextAmount : s.settings.amount) + '</b> (' + phaseTxt + ')' +
