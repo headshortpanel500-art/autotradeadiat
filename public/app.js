@@ -770,7 +770,6 @@
       mode: $('cfgStrategy').value === 'less' ? 'bigsmall' : $('cfgMode').value,
       strategy: $('cfgStrategy').value,
       tbLeadMs: Number($('cfgTbLead') ? $('cfgTbLead').value : 1500),
-      demoMode: $('cfgDemoMode') ? $('cfgDemoMode').value === '1' : false,
       stopLoss: Number($('cfgStopLoss').value),
       stopProfit: Number($('cfgStopProfit').value),
       qxAsset: $('cfgQxAsset').value,
@@ -861,16 +860,11 @@
       pushSettings();
     });
   }
-  ['cfgAmount', 'cfgAvAmount', 'cfgMode', 'cfgStrategy', 'cfgTbLead', 'cfgDemoMode', 'cfgStopLoss', 'cfgStopProfit', 'cfgAiKey', 'cfgQxAsset', 'cfgQxDuration', 'cfgQxFixedTime', 'cfgQxDemo'].forEach(id => {
+  ['cfgAmount', 'cfgAvAmount', 'cfgMode', 'cfgStrategy', 'cfgTbLead', 'cfgStopLoss', 'cfgStopProfit', 'cfgAiKey', 'cfgQxAsset', 'cfgQxDuration', 'cfgQxFixedTime', 'cfgQxDemo'].forEach(id => {
     if (!$(id)) return;
     $(id).addEventListener('input', () => { settingsDirty = true; pushSettings(); });
     $(id).addEventListener('change', () => { settingsDirty = true; pushSettings(); });
   });
-  if ($('cfgDemoMode')) {
-    $('cfgDemoMode').addEventListener('change', () => {
-      if ($('demoBalWrap')) $('demoBalWrap').classList.toggle('hidden', $('cfgDemoMode').value !== '1');
-    });
-  }
   async function applyDemoBalance(v, el) {
     if (!Number.isFinite(v) || v < 0) return;
     const r = await api('/api/settings', { demoBalance: v });
@@ -887,20 +881,8 @@
     if (r.json && r.json.ok !== false && state) {
       state.settings = Object.assign({}, state.settings || {}, { demoMode: !!on });
       state.demo = Object.assign({}, state.demo || {}, { mode: !!on });
-      if ($('cfgDemoMode')) $('cfgDemoMode').value = on ? '1' : '0';
       renderState(state);
     }
-  }
-  async function setDemoBalance() {
-    const el = $('cfgDemoBalance');
-    if (!el) return;
-    await applyDemoBalance(Number(el.value), el);
-  }
-  if ($('demoSetBtn')) $('demoSetBtn').addEventListener('click', setDemoBalance);
-  if ($('cfgDemoBalance')) {
-    $('cfgDemoBalance').addEventListener('keydown', e => {
-      if (e.key === 'Enter') { e.preventDefault(); setDemoBalance(); }
-    });
   }
   // Demo Wallet card (top of the dashboard): edit balance + LIVE/DEMO toggle in one place
   if ($('demoBalanceSetBtn')) {
@@ -1111,9 +1093,6 @@
 
     // show the right execution fields for the chosen market
     document.querySelectorAll('.wg-field').forEach(el => el.classList.toggle('hidden', isAv || isQx));
-    const wrapDemo = settingsDirty && $('cfgDemoMode') ? $('cfgDemoMode').value === '1' : !!(s.settings && s.settings.demoMode === true);
-    if ($('demoBalWrap')) $('demoBalWrap').classList.toggle('hidden', isAv || isQx || !wrapDemo);
-    if ($('cfgDemoBalance') && document.activeElement !== $('cfgDemoBalance')) $('cfgDemoBalance').value = demoBal;
     document.querySelectorAll('.av-field').forEach(el => el.classList.toggle('hidden', !isAv));
     document.querySelectorAll('.qx-field').forEach(el => el.classList.toggle('hidden', !isQx));
     if ($('stakeLabel')) $('stakeLabel').textContent = isQx ? 'Base Stake ($)' : 'Base Stake (৳)';
@@ -1137,7 +1116,6 @@
         const hasOpt = Array.from($('cfgTbLead').options).some(o => o.value === lead);
         $('cfgTbLead').value = hasOpt ? lead : '1500';
       }
-      if ($('cfgDemoMode')) $('cfgDemoMode').value = s.settings.demoMode === true ? '1' : '0';
       $('cfgStopLoss').value = s.settings.stopLoss;
       $('cfgStopProfit').value = s.settings.stopProfit;
       const qxAssetEl = $('cfgQxAsset');

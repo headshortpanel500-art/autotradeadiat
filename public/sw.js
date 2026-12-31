@@ -2,7 +2,7 @@
 // Never caches /api (live engine state, SSE, admin auth) — only the static app shell.
 'use strict';
 
-const CACHE = 'adiat-wingo-shell-v13';
+const CACHE = 'adiat-wingo-shell-v14';
 const SHELL = [
   '/',
   '/index.html',
