@@ -1137,7 +1137,7 @@
     const famTxt = s.settings.mode === 'color' ? 'RED / GREEN' : 'BIG / SMALL';
     const stratRaw = s.settings.strategy || 'smart';
     const stratTxt = stratRaw === 'autopilot' ? 'AI AUTOPILOT'
-      : (stratRaw === 'ai' ? 'AI · GEMINI' : (stratRaw === 'smart' ? 'SMART FOLLOW' : (stratRaw === 'less' ? 'LESS MONEY' : 'RANDOM SIDE')));
+      : (stratRaw === 'ai' ? 'AI · GEMINI' : (stratRaw === 'smart' ? 'SMART FOLLOW' : (stratRaw === 'less' ? 'LESS MONEY' : (stratRaw === 'nova' ? 'NOVA STAGE' : 'RANDOM SIDE'))));
     const avSettingsRisk = AV_RISK[s.settings.avRisk] ? s.settings.avRisk : 'mid';
     const qxRiskNow = qxRiskKey(qs, s.settings);
     const qxExpNow = qxExpText(qs, s.settings);
@@ -1182,9 +1182,11 @@
           ? 'AI trade · Gemini reads the draws, balance and risk limits, skips weak rounds · engine enforces SL/TP · ' + gameShort
           : (stratRaw === 'less'
             ? 'One bet per round · BIG/SMALL only · LESS money side at final call (' + ((Number(s.settings.tbLeadMs) || 1500) / 1000) + 's before close) · loss double 1x → 2x → 4x → 8x → 16x → 32x · ' + gameShort
-            : (stratRaw === 'random'
-              ? 'One bet per round · fully random side every round (no zigzag guard) · double stake 1x → 2x → 4x → 8x → 16x → 32x → 64x · ' + gameShort
-              : 'One bet per round · follow last result · double stake 1x → 2x → 4x → 8x → 16x → zigzag guard (trend confirm or 5 min) → 32x → 64x · ' + gameShort))))) : '');
+            : (stratRaw === 'nova'
+              ? 'ADIAT NOVA STAGE · trades the adiat-ai HTML per-period signal (BIG/SMALL) · stage 1x → 2x → 4x → 8x → 16x → 32x · ' + gameShort
+              : (stratRaw === 'random'
+                ? 'One bet per round · fully random side every round (no zigzag guard) · double stake 1x → 2x → 4x → 8x → 16x → 32x → 64x · ' + gameShort
+                : 'One bet per round · follow last result · double stake 1x → 2x → 4x → 8x → 16x → zigzag guard (trend confirm or 5 min) → 32x → 64x · ' + gameShort)))))) : '');
 
     // smart strip: phase + next stake
     const sm = s.smart || {};
@@ -1251,13 +1253,16 @@
       const mul = Number(sm.nextMultiplier || 1);
       const mulCls = mul >= 8 ? 'x4' : (mul === 4 ? 'x3' : (mul === 2 ? 'x2' : ''));
       const ladQx = Array.isArray(sm.ladder) ? sm.ladder.join(' → ') : '1x → 2x → 4x → 8x → 16x → 32x → 64x';
-      const phaseTxt = (s.settings.strategy || 'smart') === 'smart'
+      const stratNow = s.settings.strategy || 'smart';
+      const phaseTxt = stratNow === 'smart'
         ? (isQx ? 'follow last candle · loss double ladder ' + ladQx : 'follow last result')
-        : ((s.settings.strategy || '') === 'less'
+        : (stratNow === 'less'
           ? 'BIG/SMALL only · less-money side · last moment before close (' + ((Number(s.settings.tbLeadMs) || 1500) / 1000) + 's) · 2x after loss'
-          : 'fully random every round · no guard');
+          : (stratNow === 'nova'
+            ? ('adiat-ai HTML signal' + (sm.nova && sm.nova.signal ? ' · ' + sm.nova.signal + ' · stage ' + sm.nova.stage + ' (' + (sm.nova.multLabel || (sm.nova.mult + 'x')) + ')' + (sm.nova.period ? ' · period ' + sm.nova.period : '') : ' · waiting for HTML signal'))
+            : 'fully random every round · no guard'));
       const lad = Array.isArray(sm.ladder) ? sm.ladder.join(' → ') : '1x → 2x → 4x → 8x → 16x → 32x → 64x';
-      stripEl.innerHTML = '<span class="tag">' + (running ? ((s.settings.strategy || '') === 'less' ? 'LESS MONEY' : 'FOLLOWING') : 'READY') + '</span><span>Next bet: <b class="' + mulCls + '">' + mul + 'x · ' + fmt(sm.nextAmount != null ? sm.nextAmount : s.settings.amount) + '</b> (' + phaseTxt + ')' +
+      stripEl.innerHTML = '<span class="tag">' + (running ? (stratNow === 'less' ? 'LESS MONEY' : (stratNow === 'nova' ? 'NOVA STAGE' : 'FOLLOWING')) : 'READY') + '</span><span>Next bet: <b class="' + mulCls + '">' + mul + 'x · ' + fmt(sm.nextAmount != null ? sm.nextAmount : s.settings.amount) + '</b> (' + phaseTxt + ')' +
         (sm.lossStreak > 0 ? ' · consecutive losses: ' + sm.lossStreak + ' · ladder ' + lad : '') + '</span>';
     }
 

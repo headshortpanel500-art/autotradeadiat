@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">
+  <defs>
+    <radialGradient id="bg" cx="35%" cy="28%" r="80%">
+      <stop offset="0" stop-color="#1553c9"/>
+      <stop offset="0.55" stop-color="#0a2f86"/>
+      <stop offset="1" stop-color="#031033"/>
+    </radialGradient>
+    <linearGradient id="ring" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#dff4ff"/>
+      <stop offset="0.5" stop-color="#4fc3ff"/>
+      <stop offset="1" stop-color="#1a56d6"/>
+    </linearGradient>
+    <linearGradient id="a" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="0.55" stop-color="#9fdcff"/>
+      <stop offset="1" stop-color="#3a9bff"/>
+    </linearGradient>
+  </defs>
+  <circle cx="100" cy="100" r="96" fill="url(#bg)"/>
+  <circle cx="100" cy="100" r="92" fill="none" stroke="url(#ring)" stroke-width="4"/>
+  <circle cx="100" cy="100" r="82" fill="none" stroke="#4fc3ff" stroke-opacity="0.35" stroke-width="1.5" stroke-dasharray="4 6"/>
+  <path d="M60 132 L96 54 Q100 46 104 54 L140 132" fill="none" stroke="url(#a)" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M76 106 H124" stroke="url(#a)" stroke-width="10" stroke-linecap="round"/>
+  <circle cx="100" cy="84" r="6" fill="#dff4ff"/>
+  <circle cx="60" cy="132" r="5" fill="#7fd9ff"/>
+  <circle cx="140" cy="132" r="5" fill="#7fd9ff"/>
+  <path d="M150 58 l10 -10 h14" stroke="#7fd9ff" stroke-width="2.5" fill="none"/>
+  <circle cx="178" cy="48" r="3.5" fill="#dff4ff"/>
+  <path d="M50 146 l-10 10 h-12" stroke="#7fd9ff" stroke-width="2.5" fill="none"/>
+  <circle cx="24" cy="156" r="3.5" fill="#dff4ff"/>
+  <text x="100" y="172" text-anchor="middle" font-family="Orbitron, Arial, sans-serif" font-size="17" font-weight="900" letter-spacing="0.5" fill="#dff4ff">ADIAT-AI</text>
+</svg>

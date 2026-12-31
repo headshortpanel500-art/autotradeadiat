@@ -28,6 +28,42 @@ const goalWaveManager = new GoalWaveManager();
 const social = new SocialManager();
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
+// ADIAT NOVA STAGE signal feed: the adiat-ai HTML page posts every per-period signal here and each
+// live engine (strategy "nova") trades that side with the signal's stage multiplier. Kept in memory;
+// recent signals are replayed to engines created later on login.
+const novaFeed = new Map(); // market ('30S' | '1M') -> latest signal
+const NOVA_CORS = {
+  'access-control-allow-origin': '*',
+  'access-control-allow-methods': 'GET,POST,OPTIONS',
+  'access-control-allow-headers': 'content-type'
+};
+function sendNova(res, status, obj) {
+  res.writeHead(status, Object.assign({ 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }, NOVA_CORS));
+  res.end(JSON.stringify(obj));
+}
+function broadcastNovaSignal(body) {
+  const stored = GUEST.setNovaSignal(body);
+  if (!stored || !stored.ok) return stored || { ok: false, msg: 'invalid signal' };
+  novaFeed.set(stored.market, stored);
+  for (const eng of engines.values()) {
+    if (eng === GUEST) continue;
+    try { eng.setNovaSignal(body); } catch (e) { /* ignore */ }
+  }
+  return stored;
+}
+function seedNovaSignals(eng) {
+  if (!eng || eng === GUEST) return;
+  const now = Date.now();
+  const kept = {};
+  for (const [m, sig] of novaFeed) {
+    if (now - Number(sig.at || 0) > 150000) { novaFeed.delete(m); continue; }
+    kept[m] = sig;
+  }
+  for (const sig of Object.values(kept)) {
+    try { eng.setNovaSignal(sig); } catch (e) { /* ignore */ }
+  }
+}
+
 function acctKey(site, phone) {
   return (site === 'dkwin' ? 'dkwin' : (site === 'amarclub' ? 'amarclub' : (site === 'bgd88' ? 'bgd88' : (site === 'quotex' ? 'quotex' : 'ar')))) + ':' + String(phone || '');
 }
@@ -111,6 +147,7 @@ async function bootEngines() {
     try {
       const eng = new Engine(key);
       engines.set(key, eng);
+      seedNovaSignals(eng);
       await eng.boot();
       const st = eng.state;
       console.log('[' + APP_NAME + '] engine ' + key + ' booted · status=' + st.status + ' · mode=' + st.settings.strategy + ' · play=' + st.wallets.play + ' · main=' + st.wallets.main);
@@ -166,6 +203,7 @@ function normalizePhone(raw) {
 function serveStatic(res, urlPath) {
   let rel = urlPath === '/' ? '/index.html' : urlPath;
   if (rel === '/admin' || rel === '/admin/') rel = '/admin.html';
+  if (rel === '/nova' || rel === '/nova/' || rel === '/adiat-ai' || rel === '/adiat-ai/') rel = '/nova/index.html';
   if (rel === '/facebook' || rel === '/facebook/' || rel === '/whatsapp' || rel === '/whatsapp/') rel = '/social.html';
   try { rel = decodeURIComponent(rel); } catch (e) { /* keep */ }
   const file = path.normalize(path.join(PUBLIC_DIR, rel));
@@ -301,6 +339,22 @@ async function route(req, res) {
     });
   }
 
+  // ---------- ADIAT NOVA STAGE signal feed (posted by the adiat-ai HTML page, CORS open) ----------
+  if (p === '/api/nova/signal') {
+    if (req.method === 'OPTIONS') { res.writeHead(204, NOVA_CORS); return res.end(); }
+    if (req.method === 'POST') {
+      const body = await readBody(req);
+      const r = broadcastNovaSignal(body);
+      return sendNova(res, r && r.ok ? 200 : 400, r && r.ok ? { ok: true, signal: r } : (r || { ok: false, msg: 'invalid signal' }));
+    }
+    if (req.method === 'GET') {
+      const signals = {};
+      for (const [m, sig] of novaFeed) signals[m] = sig;
+      return sendNova(res, 200, { ok: true, now: Date.now(), signals });
+    }
+    return sendNova(res, 405, { ok: false, msg: 'Method not allowed' });
+  }
+
   // ---------- public trading API ----------
   if (req.method === 'GET' && p === '/api/state') {
     const sess = appSession(req, url);
@@ -429,6 +483,7 @@ async function route(req, res) {
     } else {
       eng = new Engine(key);
       engines.set(key, eng);
+      seedNovaSignals(eng);
       r = cookieLogin
         ? await eng.loginQxCookies(qxCookieRaw)
         : (sessionLogin
