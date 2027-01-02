@@ -53,16 +53,16 @@
     card.setAttribute('role', 'dialog');
     card.setAttribute('aria-label', 'Install Adiat Wingo app');
     card.innerHTML = [
-      '<button class="pwa-install-x" type="button" aria-label="Bondho koro">&times;</button>',
+      '<button class="pwa-install-x" type="button" aria-label="Close">&times;</button>',
       '<div class="pwa-install-icon" aria-hidden="true"><img src="/icons/icon-192.png" alt=""></div>',
       '<div class="pwa-install-copy">',
       '  <div class="pwa-install-kicker">APP INSTALL</div>',
-      '  <div class="pwa-install-title">Adiat Wingo app hisebe chalu koro</div>',
-      '  <div class="pwa-install-sub">Phone ar desktop e fullscreen, fast — browser tab chara.</div>',
+      '  <div class="pwa-install-title">Install Adiat Wingo</div>',
+      '  <div class="pwa-install-sub">Fullscreen, fast launch on phone and desktop.</div>',
       '</div>',
       '<div class="pwa-install-actions">',
       '  <button class="pwa-install-go" type="button">Install app</button>',
-      '  <button class="pwa-install-later" type="button">Pora kore</button>',
+      '  <button class="pwa-install-later" type="button">Later</button>',
       '</div>'
     ].join('');
     document.body.appendChild(card);
@@ -80,18 +80,18 @@
 
   function manualSteps() {
     if (isIos()) {
-      return '<b>iPhone / iPad:</b> Safari te niche <b>Share</b> button tap koro &rarr; <b>Add to Home Screen</b> &rarr; <b>Add</b>.';
+      return '<b>iPhone / iPad:</b> In Safari tap <b>Share</b> &rarr; <b>Add to Home Screen</b> &rarr; <b>Add</b>.';
     }
     if (isSafari()) {
-      return '<b>Mac Safari:</b> <b>File</b> menu &rarr; <b>Add to Dock</b> (ba <b>Share</b> &rarr; <b>Add to Home Screen</b>).';
+      return '<b>Mac Safari:</b> <b>File</b> menu &rarr; <b>Add to Dock</b> (or <b>Share</b> &rarr; <b>Add to Home Screen</b>).';
     }
     if (isAndroid()) {
-      return '<b>Android Chrome:</b> upor dan konar menu (&vellip;) &rarr; <b>Add to Home screen</b> / <b>Install app</b> chapo.';
+      return '<b>Android Chrome:</b> Open the top-right menu (&vellip;) &rarr; <b>Add to Home screen</b> / <b>Install app</b>.';
     }
     if (isFirefox()) {
-      return '<b>Firefox:</b> address bar er pashe <b>Install</b> icon ba menu (&vellip;) &rarr; <b>Install app</b> chapo. Na pele Chrome/Edge diye kholo.';
+      return '<b>Firefox:</b> Click the <b>Install</b> icon in the address bar or menu (&vellip;) &rarr; <b>Install app</b>. Otherwise open in Chrome or Edge.';
     }
-    return '<b>Desktop:</b> address bar er dan dike <b>Install</b> icon ba browser menu (&vellip;) &rarr; <b>Install app</b> / <b>Apps &rarr; Install this site as an app</b> chapo.';
+    return '<b>Desktop:</b> Click the <b>Install</b> icon in the address bar or browser menu (&vellip;) &rarr; <b>Install app</b> / <b>Apps &rarr; Install this site as an app</b>.';
   }
 
   function showHelp() {
@@ -102,9 +102,9 @@
       helpBox.innerHTML = [
         '<div class="pwa-install-help-card" role="dialog" aria-label="Manual app install">',
         '  <div class="pwa-install-kicker">MANUAL INSTALL</div>',
-        '  <div class="pwa-install-help-title">Ei browser e auto install prompt nei</div>',
+        '  <div class="pwa-install-help-title">No automatic install prompt in this browser</div>',
         '  <div class="pwa-install-help-body"></div>',
-        '  <button class="pwa-install-go" type="button">Bujhechi</button>',
+        '  <button class="pwa-install-go" type="button">Got it</button>',
         '</div>'
       ].join('');
       document.body.appendChild(helpBox);

@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta http-equiv="X-UA-Compatible" content="IE=edge">
-<title>Adiat Wingo Trading Zone &#8212; WinGo Auto Trader &amp; Moto Race Early Result</title>
-<meta name="description" content="Adiat Wingo Trading Zone: WinGo 30s, WinGo Original 902, Aviator and Quotex auto-trading terminal for BDT Game, DK Win, AmarClub and BGD88 &#8212; plus BDT Game Moto Race early result board. Gemini AI market reads, smart recovery, live wallets and stop-loss / take-profit limits.">
-<meta name="keywords" content="Adiat Wingo, Adiat Wingo Trading Zone, WinGo 30s, WinGo Original 902, BDT Game, DK Win, AmarClub, BGD88, Moto Race early result, Aviator, Quotex, auto trading terminal, Bangladesh">
+<title>Adiat Wingo Trading Zone &#8212; Auto Trading Terminal</title>
+<meta name="description" content="Adiat Wingo Trading Zone: auto trading terminal for WinGo 30s, WinGo Original 902, Aviator and Quotex on BDT Game, DK Win, AmarClub and BGD88. Includes Moto Race early results.">
+<meta name="keywords" content="Adiat Wingo, WinGo 30s, WinGo 902, BDT Game, DK Win, AmarClub, BGD88, Moto Race, Aviator, Quotex, auto trading">
 <meta name="author" content="Adiat Wingo Trading Zone">
 <meta name="theme-color" content="#040406">
 <meta name="color-scheme" content="dark">
@@ -29,12 +29,12 @@
 <script src="/install.js" defer></script>
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Adiat Wingo Trading Zone">
-<meta property="og:title" content="Adiat Wingo Trading Zone &#8212; WinGo Auto Trader &amp; Moto Race Early Result">
-<meta property="og:description" content="WinGo 30s, WinGo Original 902, Aviator and Quotex auto-trading terminal with Gemini AI reads, smart recovery, live wallet tracking and BDT Game Moto Race early result.">
+<meta property="og:title" content="Adiat Wingo Trading Zone &#8212; Auto Trading Terminal">
+<meta property="og:description" content="Auto trading terminal for WinGo 30s, WinGo Original 902, Aviator and Quotex with AI market reads, live wallets and Moto Race early results.">
 <meta property="og:image" content="/icons/icon-512.png">
 <meta name="twitter:card" content="summary">
-<meta name="twitter:title" content="Adiat Wingo Trading Zone &#8212; WinGo Auto Trader &amp; Moto Race Early Result">
-<meta name="twitter:description" content="WinGo 30s, WinGo Original 902, Aviator and Quotex auto-trading terminal with Gemini AI reads, smart recovery, live wallet tracking and BDT Game Moto Race early result.">
+<meta name="twitter:title" content="Adiat Wingo Trading Zone &#8212; Auto Trading Terminal">
+<meta name="twitter:description" content="Auto trading terminal for WinGo 30s, WinGo Original 902, Aviator and Quotex with AI market reads, live wallets and Moto Race early results.">
 <meta name="twitter:image" content="/icons/icon-512.png">
 <script type="application/ld+json">
 {
@@ -44,7 +44,7 @@
   "alternateName": "Adiat Wingo",
   "applicationCategory": "FinanceApplication",
   "operatingSystem": "Any (web, Android, iOS, Windows)",
-  "description": "WinGo 30s, WinGo Original 902, Aviator and Quotex auto-trading terminal for BDT Game, DK Win, AmarClub and BGD88 with Gemini AI market reads, smart recovery, live wallet tracking and a BDT Game Moto Race early result board.",
+  "description": "Auto trading terminal for WinGo 30s, WinGo Original 902, Aviator and Quotex on BDT Game, DK Win, AmarClub and BGD88.",
   "offers": { "@type": "Offer", "price": "0", "priceCurrency": "BDT" },
   "featureList": [
     "WinGo 30s auto trading",
@@ -80,7 +80,7 @@
         </div>
         <div>
           <h1 class="brand-name">Adiat Wingo Trading Zone</h1>
-          <div class="brand-sub">BDT Game · DK Win — WinGo Smart Engine</div>
+          <div class="brand-sub">WinGo Smart Trading Terminal</div>
         </div>
       </div>
 
@@ -127,21 +127,21 @@
           </div>
           <div class="qx-auth-actions">
             <button id="qxOpenBtn" class="btn btn-primary qx-open-btn" type="button">Open Quotex <span>↗</span></button>
-            <a id="qxBookmarklet" class="qx-bookmark" href="#" draggable="true" title="Bookmark bar e drag koro">⇱ Bot e pathao</a>
+            <a id="qxBookmarklet" class="qx-bookmark" href="#" draggable="true" title="Drag to bookmarks bar">⇱ Send to Bot</a>
           </div>
-          <p class="qx-auth-hint"><b>⇱ Bot e pathao</b> link ta bookmark bar e drag koro (ekbar). Quotex tab e login kore bookmark click korle ei bot e auto login hoye jabe.</p>
+          <p class="qx-auth-hint"><b>⇱ Send to Bot</b> — drag this link to your bookmarks bar once. Sign in to Quotex, then click the bookmark to connect automatically.</p>
           <div class="qx-json-wrap">
-            <textarea id="loginCookies" rows="4" spellcheck="false" autocomplete="off" placeholder="Ba manually paste koro: Cookies JSON (Cookie-Editor) / window.settings JSON (browser console)"></textarea>
+            <textarea id="loginCookies" rows="4" spellcheck="false" autocomplete="off" placeholder="Or paste Cookies JSON (Cookie-Editor) / window.settings JSON (browser console)"></textarea>
             <span class="qx-json-corner">JSON</span>
           </div>
         </div>
         <label class="field hidden" id="loginCodeWrap">
           <span class="field-label">Email verification code</span>
-          <input id="loginCode" type="text" inputmode="numeric" placeholder="Quotex email e pathano code" autocomplete="one-time-code">
+          <input id="loginCode" type="text" inputmode="numeric" placeholder="Code sent to your Quotex email" autocomplete="one-time-code">
           <button id="loginCodeBtn" class="btn btn-primary btn-wide" type="button" style="margin-top:8px">Verify code &amp; sign in</button>
         </label>
         <button id="loginBtn" class="btn btn-primary btn-wide">Sign in &amp; load profile</button>
-        <button id="motoLoginBtn" class="btn btn-ghost btn-wide" type="button" style="margin-top:8px">🏍 Moto Race · Early Result</button>
+        <button id="motoLoginBtn" class="btn btn-ghost btn-wide" type="button" style="margin-top:8px">Moto Race · Early Results</button>
         <div id="loginError" class="form-error"></div>
       </div>
 
@@ -319,7 +319,7 @@
           <button type="button" class="demo-mode-btn" id="demoLiveBtn">LIVE WALLET</button>
           <button type="button" class="demo-mode-btn" id="demoTradeBtn">DEMO TRADE</button>
         </div>
-        <div class="wallet-sub" id="demoWalletSub">Balance edit koro · DEMO select koro · real bet jay na</div>
+        <div class="wallet-sub" id="demoWalletSub">Edit balance · select DEMO TRADE to simulate · no real bets</div>
       </div>
     </div>
 
@@ -522,30 +522,31 @@
           <label class="field span2">
             <span class="field-label">WinGo Game</span>
             <select id="cfgProvider">
-              <option value="tb902">WinGo · Original 902 (green card · 30s)</option>
-              <option value="ar">WinGo 30s · logged-in site (BDT Game / DK Win / AmarClub)</option>
+              <option value="tb902">WinGo Original 902</option>
+              <option value="ar">WinGo 30s</option>
               <option value="amarclub">WinGo 30s · AmarClub</option>
-              <option value="aviator">Aviator · Spribe (auto-bet + auto-cashout target)</option>
+              <option value="aviator">Aviator · Spribe</option>
             </select>
           </label>
           <label class="field span2">
             <span class="field-label">Algorithmic Strategy</span>
             <select id="cfgStrategy">
-              <option value="smart">Smart follow · follow last direction · loss hole next stake double: 1× → 2× → 4× → 8× … (win resets to 1×) · WinGo zigzag guard after 5 losses</option>
-              <option value="random">Random side · fully random each round (no zigzag guard) · 1× → 2× → 4× → 8× → 16× → 32× → 64×</option>
-              <option value="ai">AI trade · Gemini reads market + balance, bets only on strong chance</option>
-              <option value="nova">ADIAT NOVA STAGE · adiat-ai HTML signal onujaye per-period trade · BIG/SMALL signal + stage multiplier 1× → 2× → 4× → 8× → 16× → 32× (win hole 1× reset, loss hole next stage)</option>
-          <option value="less">Less Money Crowd (WinGo 902) · BIG/SMALL only · je side e KOM taka uthse oi side e trade · round close er kichu khon age (last moment) fast place · loss hole stake 2× (1× → 2× → 4× → 8× …)</option>
-              <option value="autopilot">AI Autopilot (Quotex) · AI scans markets, changes market, picks expiry + CALL/PUT + stake from balance &amp; target profit</option>
+              <option value="smart">Smart Follow</option>
+              <option value="random">Random Side</option>
+              <option value="ai">AI Trade</option>
+              <option value="nova">Nova Stage</option>
+              <option value="less">Less Money Crowd</option>
+              <option value="autopilot">AI Autopilot</option>
             </select>
+            <span class="field-hint" id="strategyHint">Follows the last result · doubles after a loss · resets on win</span>
           </label>
           <label class="field wg-field" id="tbLeadWrap">
-            <span class="field-label">Less-money entry time <span class="field-hint">close er koto age place korbe</span></span>
+            <span class="field-label">Less-money entry time</span>
             <select id="cfgTbLead">
-              <option value="1000">1.0s before close — fastest</option>
-              <option value="1500">1.5s before close — default</option>
-              <option value="2000">2.0s before close — safer</option>
-              <option value="3000">3.0s before close — safest</option>
+              <option value="1000">1.0s before close</option>
+              <option value="1500">1.5s before close</option>
+              <option value="2000">2.0s before close</option>
+              <option value="3000">3.0s before close</option>
             </select>
           </label>
           <label class="field span2 ai-key-field" id="aiKeyWrap">
@@ -553,10 +554,10 @@
             <input id="cfgAiKey" type="password" autocomplete="off" spellcheck="false" placeholder="paste Gemini API key — stored on this server only">
           </label>
           <div class="field span2 live-talk" id="liveTalkWrap">
-            <span class="field-label">AI Voice <span class="field-hint" id="liveTalkState">mic off · Start Voice chepe natural Bangla te kotha bolo</span></span>
+            <span class="field-label">AI Voice <span class="field-hint" id="liveTalkState">Mic off</span></span>
             <div class="live-talk-row">
               <button type="button" id="liveTalkBtn" class="voice-test live-talk-btn">Start Voice</button>
-              <input id="liveTalkText" type="text" placeholder="Ba likhe bolo — next e 50 taka nao..." autocomplete="off">
+              <input id="liveTalkText" type="text" placeholder="Or type a command — e.g. next round 50" autocomplete="off">
               <button type="button" id="liveTalkSend" class="voice-test">Send</button>
             </div>
             <div class="live-talk-log" id="liveTalkLog"></div>
@@ -587,11 +588,11 @@
           </div>
           <input id="cfgQxAsset" type="hidden" value="EURUSD_otc">
           <div class="field qx-field hidden">
-            <span class="field-label">Quotex Market <span class="field-hint">side list theke select koro</span></span>
+            <span class="field-label">Quotex Market</span>
             <div class="qx-selected-box"><b id="cfgQxAssetLabel">EUR/USD (OTC)</b><code id="cfgQxAssetCode">EURUSD_otc</code></div>
           </div>
           <div class="field span2 qx-field hidden">
-            <span class="field-label">Quotex Expiry <span class="field-hint" id="qxDurationState">preset ba custom seconds (5–14400s)</span></span>
+            <span class="field-label">Quotex Expiry <span class="field-hint" id="qxDurationState">Preset or custom seconds (5–14400s)</span></span>
             <input id="cfgQxDuration" type="hidden" value="60">
             <div class="qx-chips" id="qxDurPresets">
               <button type="button" class="qx-chip" data-qx-dur="5">5s</button>
@@ -613,7 +614,7 @@
             </div>
           </div>
           <div class="field span2 qx-field hidden">
-            <span class="field-label">Quotex Time Mode <span class="field-hint" id="qxTimeModeState">timer = entry theke duration · fixed = nirdisto ghori somoy e expiry (Dhaka)</span></span>
+            <span class="field-label">Quotex Time Mode <span class="field-hint" id="qxTimeModeState">Timer or fixed Dhaka time</span></span>
             <input id="cfgQxTimeMode" type="hidden" value="timer">
             <div class="qx-chips" id="qxTimeModes">
               <button type="button" class="qx-chip" data-qx-timemode="timer">Timer (duration)</button>
@@ -629,8 +630,8 @@
             <input id="cfgQxRisk" type="hidden" value="normal">
             <div class="qx-risk" id="qxRiskBtns">
               <button type="button" class="qx-risk-btn" data-qx-risk="normal"><b>NORMAL</b><small>skip weak setups · chance ≥55%</small></button>
-              <button type="button" class="qx-risk-btn" data-qx-risk="mid"><b>MID</b><small>ektu risk · chance ≥45%</small></button>
-              <button type="button" class="qx-risk-btn" data-qx-risk="high"><b>HIGH</b><small>hold kore na · no skip · no chop wait</small></button>
+              <button type="button" class="qx-risk-btn" data-qx-risk="mid"><b>MID</b><small>moderate risk · chance ≥45%</small></button>
+              <button type="button" class="qx-risk-btn" data-qx-risk="high"><b>HIGH</b><small>no skips · trades every expiry</small></button>
             </div>
           </div>
           <label class="field qx-field hidden">
@@ -641,10 +642,10 @@
             </select>
           </label>
           <div class="av-presets qx-field hidden span2" id="qxInfo">
-            <span class="field-hint"><b>Quotex:</b> real candles &amp; live quotes se Call/Put options — expiry preset ba custom seconds (5s–4h), ba fixed time (HH:MM Dhaka). Risk: <b>Normal</b> = weak setup skip kore aakhon jemon, <b>Mid</b> = ektu risk niye beshi trade, <b>High</b> = kichu hold kore na (skip/chop wait nei, active market e protiti expiry te trade).</span>
+            <span class="field-hint"><b>Quotex:</b> CALL / PUT on live candles. Normal skips weak setups · Mid takes more trades · High trades every expiry.</span>
           </div>
           <div class="av-presets av-field hidden span2" id="avPresets">
-            <span class="field-hint"><b>Smart Trade:</b> protita round e market history dekhe cap er vitore ekta cashout target bache (exact fixed number na) — round ses hole waiting, notun round shuru hole plan target show korbe, crash hole red.</span>
+            <span class="field-hint"><b>Smart Trade:</b> dynamic cashout target inside the selected risk cap each round.</span>
           </div>
           <label class="field">
             <span class="field-label">Stop Loss (৳)</span>
@@ -747,7 +748,7 @@
     <div class="game-pick-card glass-panel">
       <div class="gp-badge">CONNECT MARKET</div>
       <div class="gp-title">Which market will you trade?</div>
-      <div class="gp-sub">Ekta select koro — desk sathe sathe oi market e connect hobe.</div>
+      <div class="gp-sub">Select a market to connect the desk.</div>
       <div class="gp-opts" id="gpOpts"></div>
       <div class="hint" id="gpHint"></div>
       <div class="gp-actions">
@@ -777,7 +778,7 @@
     <div class="goal-bar">
       <div>
         <div class="goal-title">Goal <span class="goal-site">BDT Game</span></div>
-        <div class="goal-sub">TB_Chess grid bot · AI Global / Random / Smart Follow · fast monitor</div>
+        <div class="goal-sub">TB_Chess 105 · Grid bot</div>
       </div>
       <div class="goal-bar-actions">
         <span class="pill" id="goalPill">CONNECTING</span>
@@ -832,9 +833,9 @@
         </label>
         <label class="goal-field"><span>Trend Prediction</span>
           <select id="goalCrowd">
-            <option value="off">Off · history safety</option>
-            <option value="follow">Follow · last safe rows (trend)</option>
-            <option value="fade">Mirror · last goal rows (biporit)</option>
+            <option value="off">Off</option>
+            <option value="follow">Follow · trend</option>
+            <option value="fade">Mirror · fade the recent goals</option>
           </select>
         </label>
         <label class="goal-field"><span>Stop Loss (৳)</span><input id="goalSL" type="number" min="0" step="1" value="0"></label>
@@ -880,7 +881,7 @@
     <div class="goal-bar">
       <div>
         <div class="goal-title">Goal Wave <span class="goal-site">BDT Game</span></div>
-        <div class="goal-sub">TB_Chess 502 · L/M/R penalty survival · x1.5 per wave · fixed side + live crowd follow/fade</div>
+        <div class="goal-sub">TB_Chess 502 · Penalty ladder</div>
       </div>
       <div class="goal-bar-actions">
         <span class="pill" id="gwPill">CONNECTING</span>
@@ -918,11 +919,11 @@
             <option value="R">Right · R</option>
           </select>
         </label>
-        <label class="goal-field"><span>Crowd (onek/olpo jon)</span>
+        <label class="goal-field"><span>Crowd</span>
           <select id="gwCrowd">
             <option value="off">Off</option>
-            <option value="follow">Follow · onek jon jai dik</option>
-            <option value="fade">Fade · biporit dik (olpo jon)</option>
+            <option value="follow">Follow · majority side</option>
+            <option value="fade">Fade · minority side</option>
           </select>
         </label>
         <label class="goal-field"><span>Step (wave cashout)</span>
@@ -975,7 +976,7 @@
     <div class="moto-bar">
       <div>
         <div class="moto-title">Moto Race <span class="moto-site">BDT Game</span></div>
-        <div class="moto-sub">Read-only result board · kono trade/bet nei</div>
+        <div class="moto-sub">Read-only result board · no bets</div>
       </div>
       <div class="moto-bar-actions">
         <span class="pill" id="motoLivePill">CONNECTING</span>

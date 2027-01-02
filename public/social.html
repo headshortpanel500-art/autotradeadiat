@@ -226,10 +226,10 @@
             <div class="soc-card-title">Facebook Messenger connection</div>
             <span id="fbStatusPill" class="soc-pill mut">idle</span>
           </div>
-          <div class="soc-card-sub">Logged-in Facebook cookie diye Messenger DM watch kore. Notun message ele AI Adiat reply debe. Cookie shudhu server e save thake. Messenger call AI ON korle Chrome e Messenger web load kore AI phone tule kotha bolbe (Chrome PC/VPS e lagbe).</div>
+          <div class="soc-card-sub">Watches Messenger DMs using your logged-in Facebook cookies. AI Adiat replies to new messages. Cookies are stored on the server only. Facebook call AI loads Messenger web in Chrome and answers calls with AI (requires Chrome on PC/VPS).</div>
           <div class="soc-mode-row">
             <button id="fbAiToggle" type="button" class="soc-mode-btn off" aria-pressed="false">AI MODE: OFF</button>
-            <span class="soc-mode-hint">On korle AI nije reply dibe · Off korle chup thakbe</span>
+            <span class="soc-mode-hint">ON: AI replies automatically · OFF: silent</span>
           </div>
           <div class="soc-kv">
             <div class="k">Account</div><div class="v" id="fbUid">—</div>
@@ -240,7 +240,7 @@
             <div class="k">Last error</div><div class="v" id="fbError">—</div>
           </div>
           <label class="field">
-            <span class="field-label">Facebook cookies <span class="field-hint">Cookie-Editor JSON array (c_user, xs, ...) — ba "name=value; ..." header</span></span>
+            <span class="field-label">Facebook cookies <span class="field-hint">Cookie-Editor JSON array (c_user, xs, ...) or "name=value; ..." header</span></span>
             <textarea id="fbCookies" spellcheck="false" placeholder='[{"name":"c_user","value":"...","domain":".facebook.com"}, ...]  /  c_user=...; xs=...'></textarea>
           </label>
           <div class="soc-actions">
@@ -257,7 +257,7 @@
             <div class="soc-card-title">WhatsApp connection</div>
             <span id="waStatusPill" class="soc-pill mut">idle</span>
           </div>
-          <div class="soc-card-sub">QR scan kore WhatsApp link korle 1:1 personal message e AI Adiat reply debe. Session auth MongoDB te save thake, tai deploy/restart pore re-scan chara reconnect hoy. Keu voice call dileo AI phone tule Bangla/English e kotha bolbe (pure Node, browser lagbe na).</div>
+          <div class="soc-card-sub">Link WhatsApp by scanning the QR to let AI Adiat reply to 1:1 personal messages. Session auth is saved in MongoDB so it reconnects after deploy/restart without re-scanning. Incoming voice calls are answered by AI (pure Node, no browser needed).</div>
           <div class="soc-kv">
             <div class="k">Linked number</div><div class="v" id="waMe">—</div>
             <div class="k">Call AI</div><div class="v" id="waCallState">—</div>
@@ -267,21 +267,21 @@
           </div>
           <div class="soc-qr-wrap" id="waQrWrap">
             <img id="waQrImg" class="hidden" alt="WhatsApp QR code">
-            <div id="waQrEmpty" class="soc-qr-empty">QR ekhono nei — <b>Generate QR</b> chapun, tarpor phone-er WhatsApp → Linked Devices → Link a Device diye scan korun.</div>
-            <div id="waQrHint" class="soc-qr-hint"><b>WhatsApp → Linked Devices → Link a Device</b> · QR rotate hoy, expire hoye gele refresh hobe.</div>
+            <div id="waQrEmpty" class="soc-qr-empty">No QR yet — click <b>Generate QR</b>, then scan from WhatsApp → Linked Devices → Link a Device.</div>
+            <div id="waQrHint" class="soc-qr-hint"><b>WhatsApp → Linked Devices → Link a Device</b> · QR rotates and refreshes automatically when expired.</div>
           </div>
           <div class="soc-actions">
             <button id="waConnectBtn" class="btn btn-primary">Generate / Refresh QR</button>
             <button id="waLogoutBtn" class="btn btn-danger">Logout &amp; Reset session</button>
           </div>
           <div class="wa-pair-box">
-            <div class="wa-pair-title">QR scan e problem hole — <b>Pairing code</b> diye link korun (phone e internet thik thakle)</div>
+            <div class="wa-pair-title">QR scan not working? Link with a <b>pairing code</b></div>
             <div class="wa-pair-row">
-              <input id="waPhoneInput" type="tel" inputmode="numeric" placeholder="8801XXXXXXXXX (country code soho)">
+              <input id="waPhoneInput" type="tel" inputmode="numeric" placeholder="8801XXXXXXXXX (with country code)">
               <button id="waPairBtn" class="btn btn-primary" type="button">Get pairing code</button>
             </div>
             <div id="waPairCode" class="wa-pair-code hidden"></div>
-            <div class="wa-pair-hint">Phone e: <b>WhatsApp → Linked Devices → Link with phone number</b> → ei 8-digit code ta enter korun.</div>
+            <div class="wa-pair-hint">On phone: <b>WhatsApp → Linked Devices → Link with phone number</b> → enter the 8-digit code.</div>
           </div>
           <div id="waMsg" class="soc-msg"></div>
         </section>
@@ -292,16 +292,16 @@
             <div class="soc-card-title">Auto-reply settings</div>
             <span id="autoPill" class="soc-pill mut">off</span>
           </div>
-          <div class="soc-card-sub">Reply style: ami AI Adiat, Adiat ekhon busy achen, kichu janar thakle bolun — ami Adiat-ke janai dibo. Bangla/English jei bhashay message, shei bhashay reply.</div>
+          <div class="soc-card-sub">Reply style: "I'm AI Adiat — Adiat is busy right now, let me know if you need anything and I'll pass it on." Replies in the same language as the incoming message (Bangla or English).</div>
           <div class="soc-stats">
             <div class="soc-stat"><div class="k">Replied</div><div class="v green" id="stReplied">0</div></div>
             <div class="soc-stat"><div class="k">Skipped</div><div class="v" id="stSkipped">0</div></div>
             <div class="soc-stat"><div class="k">Last reply</div><div class="v" id="stLastReply" style="font-size:12px;padding-top:6px">—</div></div>
           </div>
-          <label class="soc-check"><input type="checkbox" id="cfgAutoReply"><span>Master auto-reply ON <small>Off korle kono message er reply jabe na</small></span></label>
+          <label class="soc-check"><input type="checkbox" id="cfgAutoReply"><span>Master auto-reply ON <small>Off: no replies are sent</small></span></label>
           <label class="soc-check"><input type="checkbox" id="cfgPlatformEnabled"><span id="cfgPlatformLabel">Platform listener ON</span></label>
-          <label class="soc-check" id="fbCallAiRow"><input type="checkbox" id="cfgFbCallAi"><span>Facebook call AI ON <small>Messenger voice call e Chrome load kore AI phone tule kotha bolbe — PC/VPS e Chrome lagbe, Render free te cholbe na</small></span></label>
-          <label class="soc-check" id="waCallAiRow"><input type="checkbox" id="cfgWaCallAi"><span>WhatsApp call AI ON <small>1:1 voice call ele AI phone tule kotha bolbe — Gemini key lagbe</small></span></label>
+          <label class="soc-check" id="fbCallAiRow"><input type="checkbox" id="cfgFbCallAi"><span>Facebook call AI ON <small>Loads Messenger in Chrome and answers voice calls with AI — needs Chrome on PC/VPS</small></span></label>
+          <label class="soc-check" id="waCallAiRow"><input type="checkbox" id="cfgWaCallAi"><span>WhatsApp call AI ON <small>Answers 1:1 voice calls with AI — needs Gemini key</small></span></label>
           <div class="soc-fields">
             <label class="field">
               <span class="field-label">Owner name</span>
@@ -320,8 +320,8 @@
               <input type="text" value="gemini-3.1-flash-lite (fast)" disabled style="opacity:.55">
             </label>
             <label class="field full">
-              <span class="field-label">Reply note (Bangla)</span>
-              <input id="cfgNote" type="text" maxlength="160" placeholder="কিছু জানার থাকলে বলতে পারেন, আমি Adiat-কে জানিয়ে দেব।">
+              <span class="field-label">Reply note</span>
+              <input id="cfgNote" type="text" maxlength="160" placeholder="Let me know if you need anything — I'll pass it on to Adiat.">
             </label>
           </div>
           <div class="soc-actions">
@@ -338,10 +338,10 @@
             <div class="soc-card-title">Fast AI brain (Gemini)</div>
             <span id="gemPill" class="soc-pill mut">no key</span>
           </div>
-          <div class="soc-card-sub">Low-latency <b>flash-lite</b> model reply toiri kore (target &lt; 1.5s). Key na thakle ba fail korle instant ready Bangla fallback reply jabe — bot kokhono chup thakbe na.</div>
+          <div class="soc-card-sub">Low-latency <b>flash-lite</b> model generates replies (target &lt; 1.5s). If no key is set or it fails, an instant fallback reply is sent.</div>
           <div class="soc-fields">
             <label class="field full">
-              <span class="field-label">Gemini API key <span class="field-hint">paste korle save hoy, abaar dekhano hoy na</span></span>
+              <span class="field-label">Gemini API key <span class="field-hint">saved on server · never shown again</span></span>
               <input id="gemKey" type="password" autocomplete="off" placeholder="AIza... / AQ....">
             </label>
           </div>
@@ -358,9 +358,9 @@
             <div class="soc-card-title">Test reply</div>
             <span class="soc-tag">dry run</span>
           </div>
-          <div class="soc-card-sub">Sample message likhe check korun AI Adiat kemon reply dey — kono real message jabe na.</div>
+          <div class="soc-card-sub">Send a sample message to preview AI Adiat's reply — nothing is sent to real chats.</div>
           <div class="soc-test-row">
-            <input id="testText" type="text" maxlength="500" placeholder="ভাই কেমন আছেন? তাড়াতাড়ি একটা কাজ ছিল...">
+            <input id="testText" type="text" maxlength="500" placeholder="Hey, how are you? I had a quick question...">
             <button id="testBtn" class="btn btn-primary">Test</button>
           </div>
           <div id="testOut" class="soc-test-out"></div>
@@ -372,7 +372,7 @@
             <div class="soc-card-title">Recent auto-replies</div>
             <span class="soc-tag" id="feedTag">facebook</span>
           </div>
-          <div id="feed" class="soc-feed"><div class="soc-feed-empty">Ekhono kono reply hoyni — keu message korle ekhane incoming + reply dekhabe.</div></div>
+          <div id="feed" class="soc-feed"><div class="soc-feed-empty">No replies yet — incoming messages and replies appear here.</div></div>
         </section>
 
         <!-- Logs -->

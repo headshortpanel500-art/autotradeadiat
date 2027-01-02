@@ -316,7 +316,7 @@
     if (prof.userId != null) kv.push(['UID', esc(prof.userId), false]);
     if (prof.userName) kv.push(['Username', esc(prof.userName), false]);
     kv.push(['Logins', esc(u.loginCount || 0) + ' ok · ' + esc(u.failCount || 0) + ' failed', false]);
-    kv.push(['Approval', isPending ? 'PENDING — admin approve korte hobe' : 'Approved (can log in & trade)', false]);
+    kv.push(['Approval', isPending ? 'PENDING — awaiting admin approval' : 'Approved (can log in & trade)', false]);
     kv.push(['Bot login', u.botOff ? 'OFF by admin (cannot login / auto-resume)' : 'Allowed', false]);
     kv.push(['Last login', esc(fmt(u.lastLoginAt)), false]);
     kv.push(['Last IP', esc(u.lastIp || '—'), false]);

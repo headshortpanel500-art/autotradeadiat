@@ -159,15 +159,15 @@
     }
     if (msg.setupComplete) {
       obj.ready = true;
-      setLiveStatus('Live · Bangla te kotha bolo');
+      setLiveStatus('Live · voice ready');
       if (!obj.everReady) {
         obj.everReady = true;
-        ltLog('Live Talk ready — ekhon Bangla te kotha bolo.', 'status');
+        ltLog('Live Talk ready — speak now.', 'status');
       }
       return;
     }
     if (msg.goAway) {
-      setLiveStatus('Live session refresh hocche…');
+      setLiveStatus('Refreshing live session…');
       return;
     }
     if (msg.error) {
@@ -265,7 +265,7 @@
   }
   function openLiveSocket() {
     if (!liveWanted || live) return;
-    if (!('WebSocket' in window)) { liveWanted = false; setLiveStatus('WebSocket not supported'); ltLog('ei browser e Live Talk cholbe na.', 'status'); return; }
+    if (!('WebSocket' in window)) { liveWanted = false; setLiveStatus('WebSocket not supported'); ltLog('Live Talk is not supported in this browser.', 'status'); return; }
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
     if (!livePlayCtx) {
       try { livePlayCtx = new AudioCtx({ latencyHint: 'interactive' }); }
@@ -310,24 +310,24 @@
         await startLiveCapture(obj);
       } catch (e) {
         if (live !== obj) return;
-        ltLog('Mic off: ' + (e && e.message ? e.message : e) + ' — nicher box e text likhe o kotha bolte paro.', 'status');
+        ltLog('Mic off: ' + (e && e.message ? e.message : e) + ' — you can still use the text box below.', 'status');
         setLiveStatus('Mic off · text chat ready');
       }
     };
     ws.onmessage = ev => { if (live === obj) handleLiveMessage(obj, ev.data); };
-    ws.onerror = () => { if (live === obj) setLiveStatus('Connection error · auto reconnect hocche…'); };
+    ws.onerror = () => { if (live === obj) setLiveStatus('Connection error · reconnecting…'); };
     ws.onclose = ev => {
       if (live !== obj) return;
       teardownLiveResources(obj);
       live = null;
       if (liveWanted) {
         setLiveStatus('Reconnecting live voice…');
-        if (obj.everReady) ltLog('Live voice reconnect hocche…', 'status');
+        if (obj.everReady) ltLog('Reconnecting voice…', 'status');
         scheduleLiveReconnect();
       } else {
         if (livePlayCtx) { try { livePlayCtx.close(); } catch (e) { /* ignore */ } livePlayCtx = null; }
         if (btn) { btn.textContent = 'Start Voice'; btn.classList.remove('on'); }
-        if (!obj.fatal) setLiveStatus('mic off · Start Voice chepe natural Bangla te kotha bolo');
+        if (!obj.fatal) setLiveStatus('Mic off · click Start Voice to talk');
       }
     };
   }
@@ -343,11 +343,11 @@
     if (livePlayCtx) { try { livePlayCtx.close(); } catch (e) { /* ignore */ } livePlayCtx = null; }
     const btn = $('liveTalkBtn');
     if (btn) { btn.textContent = 'Start Voice'; btn.classList.remove('on'); }
-    setLiveStatus('mic off · Start Voice chepe natural Bangla te kotha bolo');
+    setLiveStatus('Mic off · click Start Voice to talk');
   }
   function startLiveTalk() {
     if (liveWanted) { stopLiveTalk(); return; }
-    if (!('WebSocket' in window)) { setLiveStatus('WebSocket not supported'); ltLog('ei browser e Live Talk cholbe na.', 'status'); return; }
+    if (!('WebSocket' in window)) { setLiveStatus('WebSocket not supported'); ltLog('Live Talk is not supported in this browser.', 'status'); return; }
     if (typeof speechSynthesis !== 'undefined') { try { speechSynthesis.cancel(); } catch (e) { /* ignore */ } }
     liveWanted = true;
     liveRetryMs = 500;
@@ -359,11 +359,11 @@
     const text = String((inp && inp.value) || '').trim();
     if (!text) return;
     if (!live || !live.ws || live.ws.readyState !== 1) {
-      ltLog('Age Start Live Talk press koro, tarpor text pathao.', 'status');
+      ltLog('Start Live Voice first, then send text.', 'status');
       return;
     }
     if (!live.ready) {
-      ltLog('Gemini handshake ses hoyni, ektu wait koro.', 'status');
+      ltLog('Gemini is still connecting, please wait.', 'status');
       return;
     }
     try { live.ws.send(JSON.stringify({ type: 'text', text })); } catch (e) { return; }
@@ -377,7 +377,7 @@
   $('loginPassword').addEventListener('keydown', e => { if (e.key === 'Enter') doLogin(); });
   $('loginCode').addEventListener('keydown', e => { if (e.key === 'Enter') submitLoginCode(); });
   $('loginCodeBtn').addEventListener('click', submitLoginCode);
-  const QX_BOOKMARKLET = "javascript:(()=>{try{const s=window.settings;if(!s||!s.token){alert('Age Quotex e login koro (market-qx.info/en/trade/)');return}const b=btoa(unescape(encodeURIComponent(JSON.stringify(s))));location.href='" + location.origin + "/#qx='+encodeURIComponent(b)}catch(e){alert('Quotex session neoa jayni: '+e.message)}})()";
+  const QX_BOOKMARKLET = "javascript:(()=>{try{const s=window.settings;if(!s||!s.token){alert('Sign in to Quotex first (market-qx.info/en/trade/)');return}const b=btoa(unescape(encodeURIComponent(JSON.stringify(s))));location.href='" + location.origin + "/#qx='+encodeURIComponent(b)}catch(e){alert('Could not read Quotex session: '+e.message)}})()";
   $('qxBookmarklet').setAttribute('href', QX_BOOKMARKLET);
   $('qxBookmarklet').addEventListener('click', e => e.preventDefault());
   $('qxOpenBtn').addEventListener('click', () => window.open('https://market-qx.info/en/trade/', '_blank', 'noopener'));
@@ -402,8 +402,8 @@
   syncLoginSite();
   async function submitLoginCode() {
     const code = $('loginCode').value.trim();
-    if (!pendingQxToken) { $('loginError').textContent = 'Email/password diye abar login koro.'; return; }
-    if (!code) { $('loginError').textContent = 'Email e pathano code ta dao.'; return; }
+    if (!pendingQxToken) { $('loginError').textContent = 'Sign in with email and password again.'; return; }
+    if (!code) { $('loginError').textContent = 'Enter the code sent to your email.'; return; }
     const btn = $('loginCodeBtn'); btn.disabled = true; btn.textContent = 'Verifying…';
     const r = await api('/api/login/code', { pendingToken: pendingQxToken, code });
     btn.disabled = false; btn.textContent = 'Verify code & sign in';
@@ -423,14 +423,14 @@
     const isCookieArr = Array.isArray(parsed) || !!(parsed && Array.isArray(parsed.cookies));
     const isSession = !!parsed && !Array.isArray(parsed) && typeof parsed === 'object' && !!parsed.token && !!parsed.email;
     if (!isCookieArr && !isSession) {
-      $('loginError').textContent = 'Cookies JSON array ba window.settings JSON (token+email) paste koro.'; return false;
+      $('loginError').textContent = 'Paste Cookies JSON array or window.settings JSON (token + email).'; return false;
     }
     btn.disabled = true; btn.textContent = 'Verifying…';
     const r = await api('/api/login', isSession ? { site: 'quotex', qxSession: parsed } : { site: 'quotex', qxCookies: parsed });
     btn.disabled = false; btn.textContent = 'Verify cookies & sign in';
     if (!r.json.ok) {
       let m = r.json.msg || 'Quotex cookie login failed';
-      if (/403|cloudflare/i.test(m)) m += ' — Cookies block hole bookmarklet use koro ba console e copy(JSON.stringify(window.settings)) koro.';
+      if (/403|cloudflare/i.test(m)) m += ' — if cookies are blocked, use the bookmarklet or run copy(JSON.stringify(window.settings)) in the console.';
       $('loginError').textContent = m;
       return false;
     }
@@ -455,9 +455,9 @@
     if (!parsed || !parsed.token || !parsed.email) return false;
     const rq = document.querySelector('input[name="loginSite"][value="quotex"]');
     if (rq) { rq.checked = true; syncLoginSite(); }
-    $('loginError').textContent = 'Quotex session paoa geche — auto login hocche…';
+    $('loginError').textContent = 'Quotex session received — signing in…';
     qxJsonLogin(parsed).then(ok => {
-      if (!ok) $('loginError').textContent = ($('loginError').textContent || 'Quotex auto login fail') + ' — bookmarklet abar click koro.';
+      if (!ok) $('loginError').textContent = ($('loginError').textContent || 'Quotex auto login fail') + ' — click the bookmarklet again.';
     }).catch(() => {});
     return true;
   }
@@ -468,9 +468,9 @@
     const btn = $('loginBtn');
     if (site === 'quotex') {
       const raw = $('loginCookies').value.trim();
-      if (!raw) { $('loginError').textContent = 'Quotex cookies JSON ba window.settings JSON paste koro (ba bookmarklet use koro).'; return; }
+      if (!raw) { $('loginError').textContent = 'Paste Quotex cookies JSON or window.settings JSON (or use the bookmarklet).'; return; }
       let parsed;
-      try { parsed = JSON.parse(raw); } catch (e) { $('loginError').textContent = 'JSON invalid — puro JSON paste koro.'; return; }
+      try { parsed = JSON.parse(raw); } catch (e) { $('loginError').textContent = 'Invalid JSON — paste the full JSON.'; return; }
       await qxJsonLogin(parsed);
       return;
     }
@@ -484,7 +484,7 @@
       pendingQxToken = r.json.pendingToken;
       $('loginCodeWrap').classList.remove('hidden');
       $('loginCode').focus();
-      $('loginError').textContent = r.json.msg || 'Email e pathano verification code dao.';
+      $('loginError').textContent = r.json.msg || 'Enter the verification code sent to your email.';
       return;
     }
     if (!r.json.ok) { $('loginError').textContent = r.json.msg || 'Login failed'; return; }
@@ -548,20 +548,20 @@
     gamePickCanClose = !!allowClose;
     const sfx = dk ? 'dk' : 'ar';
     const opts = qx ? [
-      { provider: 'quotex', img: '/games/aviator-ar.png', name: 'Quotex Call / Put', site: 'Quotex · OTC options', note: '1 minute + fast 5s markets · demo/live · AI reads real candles', tag: 'THIS SITE', off: false }
+      { provider: 'quotex', img: '/games/aviator-ar.png', name: 'Quotex Call / Put', site: 'Quotex · OTC options', note: 'Call / Put · live candles · demo / live', tag: 'THIS SITE', off: false }
     ] : (bgd ? [
-      { provider: 'aviator', img: '/games/aviator-' + sfx + '.png', name: 'Aviator', site: 'BGD88 · Spribe', note: 'Smart Trade bot · low ≤2x / mid ≤3.5x / high ≤5x dynamic cashout · stake from ৳10', tag: 'BOT', off: false }
+      { provider: 'aviator', img: '/games/aviator-' + sfx + '.png', name: 'Aviator', site: 'BGD88 · Spribe', note: 'Smart Trade · dynamic cashout · from ৳10', tag: 'BOT', off: false }
     ] : [
-      { provider: amr ? 'amarclub' : (dk ? 'dkwin' : 'ar'), img: '/games/wingo30s-' + sfx + '.png', name: 'WinGo 30s', site: amr ? 'AmarClub' : (dk ? 'DK Win' : 'BDT Game'), note: 'Classic 30s round · site game wallet · AI + Live Market', tag: 'THIS SITE', off: false },
-      { provider: 'tb902', img: '/games/wingo902-' + sfx + '.png', name: 'WinGo Original 902', site: amr ? 'AmarClub · Original' : (dk ? 'DK Win · Original' : 'BDT Game · Original'), note: 'Green card · 30s · live WSS room · AI + Live Market', tag: 'ORIGINAL', off: false },
-      { provider: 'aviator', img: '/games/aviator-' + sfx + '.png', name: 'Aviator', site: amr ? 'AmarClub · Spribe' : (dk ? 'DK Win · Spribe' : 'BDT Game · Spribe'), note: 'Smart Trade bot · low ≤2x / mid ≤3.5x / high ≤5x dynamic cashout · stake from ৳10', tag: 'BOT', off: false }
+      { provider: amr ? 'amarclub' : (dk ? 'dkwin' : 'ar'), img: '/games/wingo30s-' + sfx + '.png', name: 'WinGo 30s', site: amr ? 'AmarClub' : (dk ? 'DK Win' : 'BDT Game'), note: 'Classic 30s · AI + Live Market', tag: 'THIS SITE', off: false },
+      { provider: 'tb902', img: '/games/wingo902-' + sfx + '.png', name: 'WinGo Original 902', site: amr ? 'AmarClub · Original' : (dk ? 'DK Win · Original' : 'BDT Game · Original'), note: 'Original 902 · 30s · live feed', tag: 'ORIGINAL', off: false },
+      { provider: 'aviator', img: '/games/aviator-' + sfx + '.png', name: 'Aviator', site: amr ? 'AmarClub · Spribe' : (dk ? 'DK Win · Spribe' : 'BDT Game · Spribe'), note: 'Smart Trade · dynamic cashout · from ৳10', tag: 'BOT', off: false }
     ]);
     if (!qx && !bgd && !dk && !amr) {
       // MotoRace early result is BDT Game only — read-only board, no trade
-      opts.push({ provider: 'motorace', img: '/games/wingo30s-ar.png', name: 'Moto Race', site: 'BDT Game · Early Result', note: 'Result countdown shesh howar 15–25s agei dekha jay · 1st–10th finishing order · kono bet nei', tag: 'EARLY', off: false });
+      opts.push({ provider: 'motorace', img: '/games/wingo30s-ar.png', name: 'Moto Race', site: 'BDT Game · Early Result', note: 'Early results · read-only · no bets', tag: 'EARLY', off: false });
       // Goal grid bot is BDT Game only — TB_Chess appid 105, AI Global / Random / Smart Follow
-      opts.push({ provider: 'goal', img: '/games/wingo902-ar.png', name: 'Goal', site: 'BDT Game · TB_Chess 105', note: 'Grid cashout bot · AI Global / Random / Smart Follow · fast 0-tick monitor', tag: 'BOT', off: false });
-      opts.push({ provider: 'goalwave', img: '/games/wingo30s-ar.png', name: 'Goal Wave', site: 'BDT Game · TB_Chess 502', note: 'L/M/R penalty survival · fixed side + crowd follow/fade · x1.5 per wave', tag: 'BOT', off: false });
+      opts.push({ provider: 'goal', img: '/games/wingo902-ar.png', name: 'Goal', site: 'BDT Game · TB_Chess 105', note: 'Grid bot · AI / Smart Follow', tag: 'BOT', off: false });
+      opts.push({ provider: 'goalwave', img: '/games/wingo30s-ar.png', name: 'Goal Wave', site: 'BDT Game · TB_Chess 502', note: 'Penalty ladder · crowd follow / fade', tag: 'BOT', off: false });
     }
     const wrap = $('gpOpts');
     wrap.innerHTML = opts.map(o => {
@@ -662,7 +662,7 @@
     lastSessionId = null;
     if (liveWanted || live) stopLiveTalk();
     $('liveTalkLog').innerHTML = '';
-    setLiveStatus('mic off · Start Voice chepe natural Bangla te kotha bolo');
+    setLiveStatus('Mic off · click Start Voice to talk');
     $('loginPhone').value = '';
     $('loginPassword').value = '';
     $('loginCookies').value = '';
@@ -694,7 +694,7 @@
   }
   function qxRiskLabel(r) { return r === 'high' ? 'HIGH' : (r === 'mid' ? 'MID' : 'NORMAL'); }
   function qxRiskNote(r) {
-    return r === 'high' ? 'hold kore na · no skip, no chop wait'
+    return r === 'high' ? 'no skips · trades every expiry'
       : (r === 'mid' ? 'ektu risk · chance ≥45%' : 'skip weak setups · chance ≥55%');
   }
   function qxExpText(qs, settings) {
@@ -708,7 +708,7 @@
   }
   function qxFixedNextText(hhmm) {
     const m = /^(\d{1,2}):(\d{2})$/.exec(String(hhmm || '').trim());
-    if (!m) return 'HH:MM dao (24h, Dhaka) ex: 14:30';
+    if (!m) return 'Enter HH:MM (24h, Dhaka) e.g. 14:30';
     const hh = Number(m[1]), mm = Number(m[2]);
     if (hh > 23 || mm > 59) return 'Invalid time — HH:MM (24h Dhaka)';
     const now = Date.now();
@@ -898,16 +898,27 @@
   }
   if ($('demoLiveBtn')) $('demoLiveBtn').addEventListener('click', () => applyDemoMode(false));
   if ($('demoTradeBtn')) $('demoTradeBtn').addEventListener('click', () => applyDemoMode(true));
+  const STRATEGY_HINTS = {
+    smart: 'Follows the last result · doubles after a loss · resets on win',
+    random: 'Random side each round · doubles after a loss · up to 64×',
+    ai: 'Gemini reads the market and bets only on strong setups',
+    nova: 'Trades the Nova signal · stages 1× → 4096× · resets on win',
+    less: 'BIG / SMALL only · less-money side before close · 2× after loss',
+    autopilot: 'AI picks market, expiry, side and stake automatically'
+  };
+  function applyStrategyUI(val) {
+    const st = val || ($('cfgStrategy') ? $('cfgStrategy').value : 'smart');
+    const lessSel = st === 'less';
+    if (lessSel && $('cfgMode')) $('cfgMode').value = 'bigsmall';
+    if ($('cfgMode')) {
+      $('cfgMode').disabled = lessSel;
+      $('cfgMode').title = lessSel ? 'Less Money Crowd trades BIG / SMALL only' : '';
+    }
+    if ($('tbLeadWrap')) $('tbLeadWrap').classList.toggle('hidden', !lessSel);
+    if ($('strategyHint')) $('strategyHint').textContent = STRATEGY_HINTS[st] || STRATEGY_HINTS.smart;
+  }
   if ($('cfgStrategy')) {
-    $('cfgStrategy').addEventListener('change', () => {
-      const lessSel = $('cfgStrategy').value === 'less';
-      if (lessSel && $('cfgMode')) $('cfgMode').value = 'bigsmall';
-      if ($('cfgMode')) {
-        $('cfgMode').disabled = lessSel;
-        $('cfgMode').title = lessSel ? 'Less-money strategy trades BIG/SMALL only' : '';
-      }
-      if ($('tbLeadWrap')) $('tbLeadWrap').classList.toggle('hidden', !lessSel);
-    });
+    $('cfgStrategy').addEventListener('change', () => applyStrategyUI());
   }
   if ($('qxManualAmount')) {
     $('qxManualAmount').addEventListener('input', () => { $('qxManualAmount').dataset.touched = '1'; });
@@ -970,9 +981,9 @@
       settingsDirty = false;
       if ($('cfgAiKey').value) $('cfgAiKey').value = '';
       const st = (r.json.settings && r.json.settings.strategy) || body.strategy;
-      const label = st === 'autopilot' ? 'AI Autopilot' : (st === 'ai' ? 'AI trade' : (st === 'random' ? 'Random side' : 'Smart follow'));
+      const label = st === 'autopilot' ? 'AI Autopilot' : (st === 'ai' ? 'AI Trade' : (st === 'nova' ? 'Nova Stage' : (st === 'less' ? 'Less Money Crowd' : (st === 'random' ? 'Random Side' : 'Smart Follow'))));
       btn.textContent = 'Saved ✓';
-      hint($('transferHint'), 'Saved · ' + label + ' · ' + body.amount + ' taka/round · SL ' + body.stopLoss + ' · TP ' + body.stopProfit, 'good');
+      hint($('transferHint'), 'Saved · ' + label + ' · ৳' + body.amount + '/round · SL ' + body.stopLoss + ' · TP ' + body.stopProfit, 'good');
       setTimeout(() => { btn.textContent = 'Save'; }, 1800);
     } else {
       hint($('transferHint'), (r.json && r.json.msg) || 'Save failed', 'bad');
@@ -1085,8 +1096,8 @@
       const dLoss = dTrades.length - dWins;
       const dAcc = dTrades.length ? Math.round((dWins / dTrades.length) * 100) : 0;
       $('demoWalletSub').textContent = demoOn
-        ? ('Demo trade ' + dWins + 'W/' + dLoss + 'L · accuracy ' + dAcc + '% · test only, real bet jay na')
-        : 'Balance edit koro · DEMO TRADE select koro · real bet jay na';
+        ? ('Demo ' + dWins + 'W/' + dLoss + 'L · accuracy ' + dAcc + '% · no real bets')
+        : 'Edit balance · select DEMO TRADE · no real bets';
     }
     $('syncBtn').disabled = tbMode || bgd || isQx || demoOn;
     $('syncBtn').title = bgd ? 'BGD88 has one SAFE_BOX wallet — top up there directly'
@@ -1110,9 +1121,7 @@
       const stratVal = s.settings.strategy || 'smart';
       $('cfgStrategy').value = stratVal;
       $('cfgMode').value = stratVal === 'less' ? 'bigsmall' : s.settings.mode;
-      $('cfgMode').disabled = stratVal === 'less';
-      $('cfgMode').title = stratVal === 'less' ? 'Less-money strategy trades BIG/SMALL only' : '';
-      if ($('tbLeadWrap')) $('tbLeadWrap').classList.toggle('hidden', stratVal !== 'less');
+      applyStrategyUI(stratVal);
       if ($('cfgTbLead')) {
         const lead = String(Math.round(Number(s.settings.tbLeadMs) || 1500));
         const hasOpt = Array.from($('cfgTbLead').options).some(o => o.value === lead);
@@ -1174,21 +1183,21 @@
       manual: 'stopped by you', stop_loss: 'stop loss reached', take_profit: 'stop profit reached',
       one_shot: 'single direct trade placed — auto bot off',
       insufficient_balance: 'insufficient game wallet balance', login_failed: 'login failed',
-      session_expired: 'site session expired — website e abar login koro'
+      session_expired: 'site session expired — sign in again on the website'
     }[s.stopReason] || s.stopReason) : (running ? (isQx
-      ? 'Quotex ' + (qs.asset || 'EURUSD_otc') + ' · ' + (stratRaw === 'autopilot' ? 'AI Autopilot (market/expiry/side/stake auto)' : qxExpNow) + ' · ' + (qs.demo !== false ? 'DEMO' : 'LIVE') +
-        ' · ' + (stratRaw === 'autopilot' ? 'AI ' + qxRiskLabel(qxRiskNow) + ' risk (' + qxRiskNote(qxRiskNow) + ')' : (stratRaw === 'ai' ? 'AI trade · ' + qxRiskLabel(qxRiskNow) + ' risk (' + qxRiskNote(qxRiskNow) + ')' : (stratRaw === 'random' ? 'random CALL/PUT every expiry' : 'smart follow last candle direction'))) + ' · SL $' + Number(s.settings.stopLoss || 0).toFixed(2) + ' · TP $' + Number(s.settings.stopProfit || 0).toFixed(2)
+      ? 'Quotex · ' + (qs.asset || 'EURUSD_otc') + ' · ' + (stratRaw === 'autopilot' ? 'AI Autopilot' : qxExpNow) + ' · ' + (qs.demo !== false ? 'DEMO' : 'LIVE') +
+        ' · ' + qxRiskLabel(qxRiskNow) + ' risk · SL $' + Number(s.settings.stopLoss || 0).toFixed(2) + ' · TP $' + Number(s.settings.stopProfit || 0).toFixed(2)
       : (isAv
-        ? 'Aviator Smart Trade · ' + AV_RISK[avSettingsRisk].label + ' risk (dynamic cashout under ' + AV_RISK[avSettingsRisk].cap.toFixed(2) + 'x) · ৳' + Number(s.settings.avAmount || 10) + ' every round · engine enforces SL/TP'
+        ? 'Aviator Smart Trade · ' + AV_RISK[avSettingsRisk].label + ' risk (≤' + AV_RISK[avSettingsRisk].cap.toFixed(2) + 'x) · ৳' + Number(s.settings.avAmount || 10) + '/round · SL/TP active'
         : (stratRaw === 'ai'
-          ? 'AI trade · Gemini reads the draws, balance and risk limits, skips weak rounds · engine enforces SL/TP · ' + gameShort
+          ? 'AI Trade · Gemini selects side and stake · SL/TP active · ' + gameShort
           : (stratRaw === 'less'
-            ? 'One bet per round · BIG/SMALL only · LESS money side at final call (' + ((Number(s.settings.tbLeadMs) || 1500) / 1000) + 's before close) · loss double 1x → 2x → 4x → 8x → 16x → 32x · ' + gameShort
+            ? 'Less Money Crowd · BIG / SMALL only · ' + ((Number(s.settings.tbLeadMs) || 1500) / 1000) + 's before close · 2× after loss · ' + gameShort
             : (stratRaw === 'nova'
-              ? 'ADIAT NOVA STAGE · trades the adiat-ai HTML per-period signal (BIG/SMALL) · stage 1x → 2x → 4x → 8x → 16x → 32x · ' + gameShort
+              ? 'Nova Stage · follows the Nova signal · stages 1× → 4096× · resets on win · ' + gameShort
               : (stratRaw === 'random'
-                ? 'One bet per round · fully random side every round (no zigzag guard) · double stake 1x → 2x → 4x → 8x → 16x → 32x → 64x · ' + gameShort
-                : 'One bet per round · follow last result · double stake 1x → 2x → 4x → 8x → 16x → zigzag guard (trend confirm or 5 min) → 32x → 64x · ' + gameShort)))))) : '');
+                ? 'Random Side · random side each round · doubles after loss up to 64× · ' + gameShort
+                : 'Smart Follow · follows last result · doubles after loss up to 64× · zigzag guard · ' + gameShort)))))) : '');
 
     // smart strip: phase + next stake
     const sm = s.smart || {};
@@ -1586,7 +1595,7 @@
     }
     const scroll = listEl.scrollTop;
     if (!shown.length) {
-      listEl.innerHTML = '<div class="qx-mkt-empty">Kono market match koreni — onno naam ba symbol search koro.</div>';
+      listEl.innerHTML = '<div class="qx-mkt-empty">No markets match — try another name or symbol.</div>';
       return;
     }
     listEl.innerHTML = shown.map(x => {
@@ -2013,7 +2022,7 @@
     if (!d.ok) {
       pill.textContent = 'OFFLINE';
       pill.className = 'pill';
-      state.textContent = d.msg || 'MotoRace data load hocche na';
+      state.textContent = d.msg || 'MotoRace data unavailable';
       state.className = 'moto-state bad';
       return;
     }
@@ -2023,13 +2032,13 @@
     const remain = motoRemainSec();
     $('motoCount').textContent = String(Math.floor(remain / 60)).padStart(2, '0') + ':' + String(remain % 60).padStart(2, '0');
     if (d.current.ranks && d.early) {
-      state.textContent = '⚡ EARLY RESULT — countdown sesh howar agei result chole esheche (' + remain + 's baki)';
+      state.textContent = '⚡ EARLY RESULT — available ' + remain + 's before countdown ends';
       state.className = 'moto-state early';
     } else if (d.current.ranks) {
       state.textContent = 'RESULT READY · issue ' + d.current.issueNumber;
       state.className = 'moto-state early';
     } else {
-      state.textContent = 'Result ekhono ashe nai — countdown sesh howar kichu second age auto dekha jabe';
+      state.textContent = 'Result pending — appears automatically just before the countdown ends';
       state.className = 'moto-state';
     }
     $('motoCurResult').innerHTML = d.current.ranks ? motoBalls(d.current.ranks) : '';
@@ -2043,7 +2052,7 @@
         '<div class="moto-row"><span class="iss" title="' + esc(h.issueNumber) + '">' + esc(String(h.issueNumber || '').slice(-6)) + '</span>' +
         motoBalls(h.ranks) + '</div>'
       ).join('')
-      : '<div class="moto-row"><span style="color:var(--text-faint)">History ekhono khali</span></div>';
+      : '<div class="moto-row"><span style="color:var(--text-faint)">No history yet</span></div>';
   }
 
   async function refreshMoto() {
@@ -2155,7 +2164,7 @@
   }
 
   function goalGridHtml(r) {
-    if (!r) return '<div class="goal-round-foot">Kono round nei — Start chapo, bot nije setup choose korbe.</div>';
+    if (!r) return '<div class="goal-round-foot">No round yet — press Start and the bot will pick a setup.</div>';
     const rows = Number(r.rows) || 3;
     const cols = Number(r.cols) || 4;
     const picked = Array.isArray(r.picked) ? r.picked : (Array.isArray(r.seq) ? r.seq : []);
@@ -2216,12 +2225,12 @@
       $('goalRoundTitle').textContent = '—';
       $('goalMult').textContent = '—';
       $('goalGrid').innerHTML = goalGridHtml(null);
-      $('goalRoundFoot').textContent = c ? 'Ready — wallet e balance thakle Start chapo.' : 'Connect hocche…';
+      $('goalRoundFoot').textContent = c ? 'Ready — press Start when your wallet is funded.' : 'Connecting…';
     }
     const ai = s.ai || {};
     const aiTxt = ai.hasKey
       ? ('AI ' + (ai.lastModel || 'Gemini') + (ai.lastReason ? ' · "' + ai.lastReason + '"' : '') + (ai.lastError ? ' · fallback: ' + ai.lastError : ''))
-      : 'AI key set nei — AI Global mode smart fallback use korbe';
+      : 'No AI key set — AI Global falls back to Smart.';
     $('goalAiNote').textContent = aiTxt;
     const hist = Array.isArray(s.history) ? s.history : [];
     $('goalHist').innerHTML = hist.length
@@ -2230,7 +2239,7 @@
           '<span>stake ' + Number(h.stake || 0).toFixed(2) + '</span>' +
           '<span class="' + (Number(h.pnl) >= 0 ? 'w' : 'l') + '">' + (Number(h.pnl) >= 0 ? '+' : '') + Number(h.pnl || 0).toFixed(2) + '</span>' +
           '<span>' + timeStr(h.at) + '</span></div>').join('')
-      : '<div class="goal-hist-row"><span>History ekhono khali</span></div>';
+      : '<div class="goal-hist-row"><span>No history yet</span></div>';
     const logs = Array.isArray(s.logs) ? s.logs.slice(-14).reverse() : [];
     $('goalLogs').innerHTML = logs.length
       ? logs.map(l => '<div class="' + esc(l.level || '') + '">' + timeStr(l.at) + ' · ' + esc(l.msg || '') + '</div>').join('')
@@ -2266,7 +2275,7 @@
     goalState = null;
     $('goalPill').textContent = 'CONNECTING';
     $('goalPill').className = 'pill';
-    hint($('goalHint'), 'Goal connect hocche…', '');
+    hint($('goalHint'), 'Connecting Goal…', '');
     $('goalGrid').innerHTML = '';
     $('goalHist').innerHTML = '';
     $('goalLogs').innerHTML = '';
@@ -2294,7 +2303,7 @@
   async function startGoal() {
     if (!goalOpen) return;
     $('goalStart').disabled = true;
-    hint($('goalHint'), 'Goal bot start hocche…', '');
+    hint($('goalHint'), 'Starting Goal bot…', '');
     const body = goalFormValues();
     const r = await api('/api/goal/start', body);
     if (r.json && r.json.state) renderGoal(r.json.state);
@@ -2303,7 +2312,7 @@
   }
 
   async function stopGoal() {
-    hint($('goalHint'), 'Stop requested — current round settle hobe…', '');
+    hint($('goalHint'), 'Stop requested — settling the current round…', '');
     const r = await api('/api/goal/stop', {});
     if (r.json && r.json.state) renderGoal(r.json.state);
     goalSetPoll(450);
@@ -2421,12 +2430,12 @@
     const np = r.nextPick;
     $('gwRoundFoot').textContent = (bet
       ? 'Bet ' + bet.brd + ' · stake ' + fmt(bet.stake) + ' · pick ' + (bet.pos != null ? ['L','M','R'][bet.pos] : '—') + ' · mult ' + Number(bet.mul || 0) + 'x · next ' + fmt(r.nextPayout || 0)
-      : (np ? 'Next pick: ' + np.label + ' · ' + (np.reason || '') : 'Kono active bet nei')) +
+      : (np ? 'Next pick: ' + np.label + ' · ' + (np.reason || '') : 'No active bet')) +
       ' · lanes ' + ((r.laneRates || []).join('/') || '0/0/0') + '% saved · ' + (r.tbm ? '৳' + Number(r.tbm).toFixed(0) + ' total' : '');
     const ai = s.ai || {};
     const aiTxt = ai.hasKey
       ? ('AI ' + (ai.lastModel || 'Gemini') + (ai.lastReason ? ' · "' + ai.lastReason + '"' : '') + (ai.lastError ? ' · fallback: ' + ai.lastError : ''))
-      : 'AI key set nei — AI Global mode smart fallback use korbe';
+      : 'No AI key set — AI Global falls back to Smart.';
     $('gwAiNote').textContent = aiTxt;
     const hist = Array.isArray(s.history) ? s.history : [];
     $('gwHist').innerHTML = hist.length
@@ -2435,7 +2444,7 @@
           '<span>stake ' + Number(h.stake || 0).toFixed(2) + '</span>' +
           '<span class="' + (Number(h.pnl) >= 0 ? 'w' : 'l') + '">' + (Number(h.pnl) >= 0 ? '+' : '') + Number(h.pnl || 0).toFixed(2) + '</span>' +
           '<span>' + timeStr(h.at) + '</span></div>').join('')
-      : '<div class="goal-hist-row"><span>History ekhono khali</span></div>';
+      : '<div class="goal-hist-row"><span>No history yet</span></div>';
     const logs = Array.isArray(s.logs) ? s.logs.slice(-14).reverse() : [];
     $('gwLogs').innerHTML = logs.length
       ? logs.map(l => '<div class="' + esc(l.level || '') + '">' + timeStr(l.at) + ' · ' + esc(l.msg || '') + '</div>').join('')
@@ -2471,7 +2480,7 @@
     gwState = null;
     $('gwPill').textContent = 'CONNECTING';
     $('gwPill').className = 'pill';
-    hint($('gwHint'), 'Goal Wave connect hocche…', '');
+    hint($('gwHint'), 'Connecting Goal Wave…', '');
     $('gwLanes').innerHTML = '';
     $('gwHist').innerHTML = '';
     $('gwLogs').innerHTML = '';
@@ -2499,7 +2508,7 @@
   async function startGoalWave() {
     if (!gwOpen) return;
     $('gwStart').disabled = true;
-    hint($('gwHint'), 'Goal Wave bot start hocche…', '');
+    hint($('gwHint'), 'Starting Goal Wave bot…', '');
     const body = gwFormValues();
     const r = await api('/api/goalwave/start', body);
     if (r.json && r.json.state) renderGoalWave(r.json.state);
@@ -2508,7 +2517,7 @@
   }
 
   async function stopGoalWave() {
-    hint($('gwHint'), 'Stop requested — active bet settle/cashout hobe…', '');
+    hint($('gwHint'), 'Stop requested — settling the active bet…', '');
     const r = await api('/api/goalwave/stop', {});
     if (r.json && r.json.state) renderGoalWave(r.json.state);
     gwSetPoll(450);

@@ -1,7 +1,7 @@
 {
   "name": "Adiat Wingo Trading Zone",
   "short_name": "Adiat Wingo",
-  "description": "WinGo 30s and WinGo Original 902 auto-trading terminal with Gemini AI market reads, smart recovery and live wallet tracking.",
+  "description": "Auto trading terminal for WinGo 30s, WinGo Original 902, Aviator and Quotex with AI market reads and live wallet tracking.",
   "id": "/",
   "start_url": "/?source=pwa",
   "scope": "/",
@@ -11,7 +11,7 @@
   "theme_color": "#040406",
   "orientation": "any",
   "categories": ["finance", "productivity"],
-  "lang": "bn",
+  "lang": "en",
   "dir": "ltr",
   "icons": [
     {

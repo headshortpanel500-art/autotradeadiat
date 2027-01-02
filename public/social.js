@@ -68,7 +68,7 @@
     const res = await fetch(path, opts);
     let json = null;
     try { json = await res.json(); } catch (e) { /* ignore */ }
-    if (res.status === 401) { logoutLocal(); throw new Error('Admin session expired — abar login korun'); }
+    if (res.status === 401) { logoutLocal(); throw new Error('Admin session expired — please sign in again'); }
     return { status: res.status, json: json || {} };
   }
 
@@ -103,7 +103,7 @@
   $('adPass').addEventListener('keydown', e => { if (e.key === 'Enter') doLogin(); });
   $('adUser').addEventListener('keydown', e => { if (e.key === 'Enter') doLogin(); });
   $('logoutBtn').addEventListener('click', () => {
-    if (!confirm('Admin panel theke logout korben?')) return;
+    if (!confirm('Log out of the admin panel?')) return;
     logoutLocal();
   });
   $('refreshBtn').addEventListener('click', () => { cfgFilled = false; loadStatus(true); });
@@ -155,7 +155,7 @@
     const feed = $('feed');
     const rows = (Array.isArray(list) ? list : []).filter(r => r && r.platform === MODE).slice(0, 25);
     if (!rows.length) {
-      feed.innerHTML = '<div class="soc-feed-empty">Ekhono kono reply hoyni — keu message korle ekhane incoming + reply dekhabe.</div>';
+      feed.innerHTML = '<div class="soc-feed-empty">No replies yet — incoming messages and replies appear here.</div>';
       return;
     }
     feed.innerHTML = rows.map(r => {
@@ -208,9 +208,9 @@
       if (fb.callActive) {
         fbCallState.textContent = 'On call · Messenger · ' + (Number(fb.callTurns) || 0) + ' turns';
       } else if (cfg.fbCallAi !== true) {
-        fbCallState.textContent = 'Off — call AI toggle bondho';
+        fbCallState.textContent = 'Off — call AI disabled';
       } else if (fb.callEngine) {
-        fbCallState.textContent = 'Ready — Messenger call ele AI phone tule kotha bolbe';
+        fbCallState.textContent = 'Ready — AI will answer Messenger calls';
       } else if (fb.callLastError) {
         fbCallState.textContent = 'Not running — ' + fb.callLastError.slice(0, 60);
       } else {
@@ -234,13 +234,13 @@
       if (wa.callActive) {
         callState.textContent = 'On call · ' + (wa.callFrom || 'caller') + ' · ' + (Number(wa.callTurns) || 0) + ' turns';
       } else if (cfg.waCallAi === false) {
-        callState.textContent = 'Off — call AI toggle bondho';
+        callState.textContent = 'Off — call AI disabled';
       } else if (wa.callEngine) {
-        callState.textContent = 'Ready — 1:1 voice call ele AI phone tule kotha bolbe';
+        callState.textContent = 'Ready — AI will answer 1:1 voice calls';
       } else if (wa.connected) {
         callState.textContent = 'Starting…';
       } else {
-        callState.textContent = 'WhatsApp connect hole ready hobe';
+        callState.textContent = 'Ready once WhatsApp is connected';
       }
       const callCount = $('waCallCount');
       if (callCount) {
@@ -256,8 +256,8 @@
       qrImg.classList.add('hidden');
       qrImg.removeAttribute('src');
       lastQrAt = 0;
-      qrEmpty.innerHTML = '✅ WhatsApp connected — QR scan lagbe na. Ekhon personal message e auto-reply chalu.';
-      qrHint.innerHTML = '<b>Connected.</b> Bot 24/7 message watch korche.';
+      qrEmpty.innerHTML = '✅ WhatsApp connected — no QR scan needed. Auto-reply is active.';
+      qrHint.innerHTML = '<b>Connected.</b> Bot is watching messages 24/7.';
     } else if (wa.qrDataUrl) {
       if (lastQrAt !== wa.qrAt || !qrImg.getAttribute('src')) {
         qrImg.src = wa.qrDataUrl;
@@ -265,22 +265,22 @@
       }
       qrImg.classList.remove('hidden');
       qrEmpty.classList.add('hidden');
-      qrHint.innerHTML = '<b>WhatsApp → Linked Devices → Link a Device</b> · QR ' + (wa.qrAt ? ago(wa.qrAt) : 'just now') + ' banano, expire hoye gele auto-refresh hobe.';
+      qrHint.innerHTML = '<b>WhatsApp → Linked Devices → Link a Device</b> · QR generated ' + (wa.qrAt ? ago(wa.qrAt) : 'just now') + ', auto-refreshes when expired.';
     } else {
       qrImg.classList.add('hidden');
       qrImg.removeAttribute('src');
       lastQrAt = 0;
       qrEmpty.classList.remove('hidden');
       if (wa.status === 'starting' || wa.status === 'connecting') {
-        qrEmpty.innerHTML = 'QR generate hocche… ektu wait korun.';
+        qrEmpty.innerHTML = 'Generating QR… please wait.';
       } else if (wa.status === 'logged_out') {
-        qrEmpty.innerHTML = 'Session logout hoyeche. <b>Generate / Refresh QR</b> chapun, notun QR asbe.';
+        qrEmpty.innerHTML = 'Session logged out. Click <b>Generate / Refresh QR</b> for a new QR.';
       } else if (wa.status === 'disabled') {
-        qrEmpty.innerHTML = 'WhatsApp listener OFF ache — niche "Platform listener ON" tick kore save korun ba <b>Generate / Refresh QR</b> chapun.';
+        qrEmpty.innerHTML = 'WhatsApp listener is OFF — enable "Platform listener ON" and save, or click <b>Generate / Refresh QR</b>.';
       } else {
-        qrEmpty.innerHTML = 'QR ekhono nei — <b>Generate / Refresh QR</b> chapun, tarpor phone-er WhatsApp → Linked Devices → Link a Device diye scan korun.';
+        qrEmpty.innerHTML = 'No QR yet — click <b>Generate / Refresh QR</b>, then scan from WhatsApp → Linked Devices → Link a Device.';
       }
-      qrHint.innerHTML = '<b>WhatsApp → Linked Devices → Link a Device</b> · QR rotate hoy, expire hoye gele refresh hobe.';
+      qrHint.innerHTML = '<b>WhatsApp → Linked Devices → Link a Device</b> · QR rotates and refreshes automatically when expired.';
     }
 
     // pairing code display
@@ -346,7 +346,7 @@
   $('fbConnectBtn').addEventListener('click', () => action(async () => {
     const raw = $('fbCookies').value.trim();
     const msgId = 'fbMsg';
-    setMsg(msgId, 'Facebook login + MQTT connect hocche…', 'warn');
+    setMsg(msgId, 'Signing in to Facebook + connecting MQTT…', 'warn');
     const body = raw ? { cookies: raw } : {};
     const r = await api('/api/social/facebook/connect', body);
     if (r.status !== 200 || !r.json.ok) {
@@ -357,41 +357,41 @@
     $('fbCookies').value = '';
     last = r.json;
     render();
-    setMsg(msgId, 'Cookies saved — Facebook connect hocche, status ektu por update hobe.', 'ok');
+    setMsg(msgId, 'Cookies saved — connecting Facebook, status will update shortly.', 'ok');
   }));
   $('fbDisconnectBtn').addEventListener('click', () => action(async () => {
     const r = await api('/api/social/facebook/disconnect', {});
-    if (r.json && r.json.ok !== false) { last = r.json; render(); setMsg('fbMsg', 'Facebook listener bondho kora hoyeche.', 'ok'); }
+    if (r.json && r.json.ok !== false) { last = r.json; render(); setMsg('fbMsg', 'Facebook listener stopped.', 'ok'); }
   }));
   $('fbClearBtn').addEventListener('click', () => action(async () => {
-    if (!confirm('Saved Facebook cookies clear korben? Listener bondho hobe, abar connect korte notun cookies lagbe.')) return;
+    if (!confirm('Clear saved Facebook cookies? The listener will stop and you will need new cookies to reconnect.')) return;
     const r = await api('/api/social/facebook/clear', {});
-    if (r.json && r.json.ok !== false) { last = r.json; render(); setMsg('fbMsg', 'Facebook cookies clear kora hoyeche.', 'ok'); }
+    if (r.json && r.json.ok !== false) { last = r.json; render(); setMsg('fbMsg', 'Facebook cookies cleared.', 'ok'); }
   }));
 
   $('waConnectBtn').addEventListener('click', () => action(async () => {
-    setMsg('waMsg', 'WhatsApp socket start hocche — QR ektu por ashbe…', 'warn');
+    setMsg('waMsg', 'Starting WhatsApp socket — QR will appear shortly…', 'warn');
     const r = await api('/api/social/whatsapp/connect', {});
-    if (r.json && r.json.ok) { last = r.json; render(); setMsg('waMsg', 'QR generate hocche — niche image ashbe, phone diye scan korun.', 'ok'); }
+    if (r.json && r.json.ok) { last = r.json; render(); setMsg('waMsg', 'Generating QR — scan the image below with your phone.', 'ok'); }
     else setMsg('waMsg', (r.json && r.json.msg) || 'Connect failed', 'err');
   }));
   $('waPairBtn').addEventListener('click', () => action(async () => {
     const phone = String($('waPhoneInput').value || '').replace(/\D/g, '');
-    if (phone.length < 10) { setMsg('waMsg', 'Puro number din country code soho (jemon 8801XXXXXXXXX)', 'warn'); return; }
-    setMsg('waMsg', 'Pairing code banano hocche… ektu wait korun', 'warn');
+    if (phone.length < 10) { setMsg('waMsg', 'Enter the full number with country code (e.g. 8801XXXXXXXXX)', 'warn'); return; }
+    setMsg('waMsg', 'Generating pairing code… please wait', 'warn');
     const r = await api('/api/social/whatsapp/pair', { phone });
     if (r.json && r.json.ok) {
       if (r.json.status) { last = r.json.status; render(); }
       if (r.json.code) { $('waPairCode').textContent = r.json.code; $('waPairCode').classList.remove('hidden'); }
-      setMsg('waMsg', 'Pairing code ready: ' + (r.json.code || '') + ' — phone e WhatsApp → Linked Devices → Link with phone number e enter korun.', 'ok');
+      setMsg('waMsg', 'Pairing code ready: ' + (r.json.code || '') + ' — on phone: WhatsApp → Linked Devices → Link with phone number.', 'ok');
     } else {
       setMsg('waMsg', (r.json && r.json.msg) || 'Pairing code failed', 'err');
     }
   }));
   $('waLogoutBtn').addEventListener('click', () => action(async () => {
-    if (!confirm('WhatsApp session logout kore auth clear korben? Notun QR scan korte hobe.')) return;
+    if (!confirm('Log out the WhatsApp session and clear auth? You will need to scan a new QR.')) return;
     const r = await api('/api/social/whatsapp/logout', {});
-    if (r.json && r.json.ok !== false) { last = r.json; render(); setMsg('waMsg', 'WhatsApp logout hoyeche — notun QR scan korle abar connect hobe.', 'ok'); }
+    if (r.json && r.json.ok !== false) { last = r.json; render(); setMsg('waMsg', 'WhatsApp logged out — scan a new QR to reconnect.', 'ok'); }
   }));
 
   // ---------- settings actions ----------
@@ -403,7 +403,7 @@
     if (r.json && r.json.ok) {
       last = r.json;
       render();
-      setMsg('fbMsg', next ? 'AI MODE ON — ekhon sob message er reply jabe.' : 'AI MODE OFF — kono message er reply jabe na.', 'ok');
+      setMsg('fbMsg', next ? 'AI MODE ON — all messages will get a reply.' : 'AI MODE OFF — no replies will be sent.', 'ok');
     } else {
       syncAiMode(cur);
       setMsg('fbMsg', (r.json && r.json.msg) || 'AI mode change failed', 'err');
@@ -429,7 +429,7 @@
       last = r.json;
       render();
       fillConfig(last.config, true);
-      setMsg(MODE === 'facebook' ? 'fbMsg' : 'waMsg', 'Settings save hoyeche.', 'ok');
+      setMsg(MODE === 'facebook' ? 'fbMsg' : 'waMsg', 'Settings saved.', 'ok');
     } else {
       setMsg(MODE === 'facebook' ? 'fbMsg' : 'waMsg', (r.json && r.json.msg) || 'Save failed', 'err');
     }
@@ -437,13 +437,13 @@
 
   $('gemSaveBtn').addEventListener('click', () => action(async () => {
     const key = $('gemKey').value.trim();
-    if (!key) { setMsg('gemMsg', 'Age Gemini API key paste korun.', 'warn'); return; }
+    if (!key) { setMsg('gemMsg', 'Paste a Gemini API key first.', 'warn'); return; }
     const r = await api('/api/social/config', { geminiKey: key });
     if (r.json && r.json.ok) {
       $('gemKey').value = '';
       last = r.json;
       render();
-      setMsg('gemMsg', 'Gemini key save hoyeche (server-side, page e dekhano hobe na).', 'ok');
+      setMsg('gemMsg', 'Gemini key saved (server-side, never shown again).', 'ok');
     } else setMsg('gemMsg', (r.json && r.json.msg) || 'Key save failed', 'err');
   }));
   $('gemClearBtn').addEventListener('click', () => action(async () => {
@@ -451,13 +451,13 @@
     if (r.json && r.json.ok) {
       last = r.json;
       render();
-      setMsg('gemMsg', 'Saved key remove kora hoyeche — ekhon instant Bangla fallback reply chalu.', 'ok');
+      setMsg('gemMsg', 'Saved key removed — instant fallback replies are active.', 'ok');
     }
   }));
 
   $('testBtn').addEventListener('click', async () => {
     if (busy) return;
-    const text = $('testText').value.trim() || 'ভাই কেমন আছেন?';
+    const text = $('testText').value.trim() || 'Hey, how are you?';
     const btn = $('testBtn');
     const out = $('testOut');
     busy = true; btn.disabled = true; btn.textContent = 'Testing…';
