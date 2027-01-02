@@ -317,7 +317,7 @@
   .nova-stage-title { font-family: 'Orbitron', sans-serif; font-size: 8.6px; font-weight: 900; letter-spacing: 0.55px; color: #bfe9ff; text-shadow: 0 0 6px rgba(127,217,255,0.9); }
   .nova-stage-title .nova-star { color: #ffffff; margin-right: 2px; }
   .nova-stage-mult { font-family: 'Orbitron', sans-serif; font-size: 9.5px; font-weight: 900; color: #ffffff; background: linear-gradient(180deg, #4fc3ff 0%, #1a6bf0 60%, #0a3a9e 100%); border: 1px solid #cfefff; border-radius: 99px; padding: 1.5px 7px; white-space: nowrap; box-shadow: 0 0 8px rgba(79,195,255,0.8); }
-  .nova-stage-ladder { display: grid; grid-template-columns: repeat(6, 1fr); gap: 3px; margin-bottom: 4px; }
+  .nova-stage-ladder { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; margin-bottom: 4px; }
   .nova-step { height: 16px; display: flex; align-items: center; justify-content: center; border-radius: 6px; border: 1px solid rgba(191,233,255,0.35); background: rgba(191,233,255,0.08); color: rgba(226,244,255,0.65); font-family: 'Orbitron', sans-serif; font-size: 8px; font-weight: 900; }
   .nova-step.done { background: rgba(79,195,255,0.22); color: #bfe9ff; }
   .nova-step.active { background: linear-gradient(180deg, #7fd4ff 0%, #1a6bf0 60%, #0a3a9e 100%); border-color: #ffffff; color: #ffffff; box-shadow: 0 0 9px rgba(127,217,255,0.95); }
@@ -558,6 +558,7 @@
             <span class="nova-step" data-step="3">8x</span>
             <span class="nova-step" data-step="4">16x</span>
             <span class="nova-step" data-step="5">32x</span>
+            <span class="nova-step" data-step="6">64x</span>
           </div>
           <div class="nova-stage-code" id="novaStageCode">SIGNAL: -- · PERIOD --- · 1x (STAGE 1)</div>
         </div>
@@ -892,10 +893,9 @@
   };
 
   /* ==================== ADIAT NOVA STAGE — stage ladder signal ====================
-     প্রতি পিরিয়ডের সিগন্যাল একটা স্টেজে যায়: STAGE 1 = 1x, STAGE 2 = 2x, STAGE 3 = 4x, 8x, 16x, 32x।
-     WIN হলে স্টেজ আবার 1x (stage 1) এ নামে, LOSS হলে পরের স্টেজে (2x → 4x ...) ওঠে।
-     ট্রেড হবে এই স্টেজের মাল্টিপ্লায়ার + সাইড (BIG/SMALL) ধরে। */
-  const NOVA_LADDER = ['1x', '2x', '4x', '8x', '16x', '32x'];
+     প্রতি পিরিয়ডের সিগন্যাল একটা স্টেজে যায়: STAGE 1 = 1x, STAGE 2 = 2x, STAGE 3 = 4x ... 32x → 64x → 128x ...
+     WIN হলে স্টেজ আবার 1x (stage 1) এ নামে, LOSS হলে স্টেজ কখনো কমে না — পরের ডাবলে ওঠে (64x → 128x → 256x ... 4096x)। */
+  const NOVA_LADDER = ['1x', '2x', '4x', '8x', '16x', '32x', '64x', '128x', '256x', '512x', '1024x', '2048x', '4096x'];
   const novaStageMap = { '30S': 0, '1M': 0 };
   try {
     const savedNova = JSON.parse(localStorage.getItem('adiat_ai_nova_stage') || '{}');
@@ -984,11 +984,16 @@
     const multEl = document.getElementById('novaStageMult');
     if (multEl) multEl.textContent = 'STAGE ' + (stageIdx + 1) + ' · ' + mult;
     const ladder = document.getElementById('novaStageLadder');
-    if (ladder) ladder.querySelectorAll('.nova-step').forEach(el => {
-      const step = Number(el.dataset.step || 0);
-      el.classList.toggle('active', step === stageIdx);
-      el.classList.toggle('done', step < stageIdx);
-    });
+    if (ladder) {
+      /* sliding 7-step window so 64x / 128x / 256x ... 4096x stay visible after losses */
+      const winLen = 7, total = NOVA_LADDER.length;
+      const start = Math.max(0, Math.min(stageIdx - 1, total - winLen));
+      ladder.innerHTML = NOVA_LADDER.slice(start, start + winLen).map((lbl, i) => {
+        const step = start + i;
+        const cls = step === stageIdx ? 'nova-step active' : (step < stageIdx ? 'nova-step done' : 'nova-step');
+        return '<span class="' + cls + '" data-step="' + step + '">' + lbl + '</span>';
+      }).join('');
+    }
     const codeEl = document.getElementById('novaStageCode');
     if (codeEl) codeEl.textContent = 'SIGNAL: ' + sig + ' · PERIOD ' + per + ' · ' + mult + ' (STAGE ' + (stageIdx + 1) + ')';
     const signal = {
